@@ -1,0 +1,9 @@
+{
+  "id": "aion-shared",
+  "name": "Aion Shared Memories",
+  "version": "1.0.0",
+  "minAppVersion": "1.5.0",
+  "description": "Show live Aion memory lists in the standalone dashboard and open the original notes in Obsidian.",
+  "author": "Aion",
+  "isDesktopOnly": true
+}

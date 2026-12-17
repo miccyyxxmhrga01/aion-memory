@@ -1,0 +1,740 @@
+/* Aion Memory · Obsidian Reading view. The callouts remain normal links without CSS. */
+.markdown-preview-view:is(.aion-desktop, .aion-library) {
+  --night: #080c14;
+  --surface: #101826;
+  --rule: #263346;
+  --ice: #79ebf0;
+  --lilac: #caa3ff;
+  --peach: #ffb480;
+  --ink: #f2f6ff;
+  --quiet: #acbbd1;
+  --text-normal: var(--ink);
+  --text-muted: var(--quiet);
+  --text-faint: #92a3bc;
+  --text-accent: #95e3ff;
+  --link-color: var(--text-accent);
+  --link-color-hover: white;
+  --background-primary: var(--night);
+  --background-primary-alt: var(--surface);
+  --background-secondary: var(--surface);
+  --background-modifier-border: var(--rule);
+  --background-modifier-hover: #96cdff14;
+  --file-line-width: 1140px;
+  --file-margins: 0;
+  --font-text: 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
+  --font-display: 'Segoe UI Variable Display', 'Segoe UI', system-ui, sans-serif;
+  --h1-color: var(--ink);
+  --h2-color: var(--ink);
+  --h3-color: var(--ink);
+  --heading-spacing: 1.35em;
+  container-type: inline-size;
+  color-scheme: dark;
+  color: var(--ink);
+  background: var(--night);
+  padding: 0 !important;
+}
+.markdown-preview-view:is(.aion-desktop, .aion-library) > .markdown-preview-sizer {
+  max-width: var(--file-line-width) !important;
+  padding: clamp(16px, 2.6cqw, 24px) clamp(16px, 3.6cqw, 44px) 44px !important;
+  margin-inline: auto;
+}
+.markdown-preview-view:is(.aion-desktop, .aion-library) :is(.inline-title, .metadata-container) {
+  display: none;
+}
+.markdown-preview-view:is(.aion-desktop, .aion-library) a:focus-visible {
+  outline: 2px solid var(--ice);
+  outline-offset: 3px;
+  border-radius: 4px;
+}
+.aion-desktop.markdown-preview-view .callout[data-callout^="aion-"] {
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  mix-blend-mode: normal;
+  color: var(--ink);
+  overflow: visible;
+}
+.aion-desktop [data-callout^="aion-"] :is(.callout-title, .callout-content, p) {
+  padding: 0;
+  margin: 0;
+  overflow: visible;
+}
+.aion-desktop [data-callout^="aion-"] :is(.callout-icon, br),
+.aion-desktop [data-callout="aion-cortex"] .callout-title { display: none; }
+.aion-desktop.markdown-preview-view [data-callout^="aion-"] a.internal-link {
+  display: flex;
+  align-items: center;
+  text-decoration: none;
+  color: inherit;
+  font-weight: 550;
+}
+.aion-desktop.markdown-preview-view .callout[data-callout="aion-bar"] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: clamp(14px, 2.2cqw, 18px);
+  border-bottom: 1px solid var(--rule);
+}
+.aion-desktop [data-callout="aion-bar"] .callout-title-inner {
+  display: flex;
+  gap: .37em;
+  align-items: center;
+  color: var(--ink);
+  font: 600 clamp(28px, 3.7cqw, 38px)/1 var(--font-display);
+  letter-spacing: -.045em;
+}
+.aion-desktop [data-callout="aion-bar"] .callout-title-inner::before {
+  content: "";
+  width: 1.22em;
+  height: 1.22em;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 44 44'%3E%3Cdefs%3E%3ClinearGradient id='iris' x2='.9' y2='.6'%3E%3Cstop stop-color='%2361ffff'/%3E%3Cstop offset='1' stop-color='%23c4a1ff'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cg stroke='url(%23iris)' stroke-width='1.7' fill='none'%3E%3Cellipse cx='22' cy='22' rx='10' ry='20'/%3E%3Cellipse cx='22' cy='22' rx='10' ry='20' transform='rotate(45 22 22)'/%3E%3Cellipse cx='22' cy='22' rx='10' ry='20' transform='rotate(90 22 22)'/%3E%3Cellipse cx='22' cy='22' rx='10' ry='20' transform='rotate(135 22 22)'/%3E%3C/g%3E%3Ccircle fill='%23a9eeff' cx='22' cy='22' r='3'/%3E%3C/svg%3E") center/contain no-repeat;
+}
+.aion-desktop [data-callout="aion-bar"] .callout-content p {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px clamp(14px, 3cqw, 32px);
+  font-size: clamp(13px, 1.6cqw, 15px);
+  color: #cad6e8;
+}
+.aion-desktop.markdown-preview-view [data-callout="aion-bar"] a.external-link {
+  font-weight: 550;
+  text-decoration: none;
+  color: inherit;
+}
+.aion-desktop.markdown-preview-view [data-callout="aion-bar"] a:hover { color: var(--ice); }
+.aion-desktop.markdown-preview-view [data-callout="aion-bar"] a.internal-link:last-of-type {
+  color: #0c2330;
+  background: #96edf2;
+  padding: .55em 1em;
+  border-radius: 8px;
+  gap: .55em;
+  font-weight: 650;
+  line-height: 1.5;
+}
+.aion-desktop.markdown-preview-view [data-callout="aion-bar"] a.internal-link:last-of-type:hover {
+  background: #c5fcff;
+}
+.aion-desktop [data-callout="aion-bar"] a:last-of-type::before {
+  content: "";
+  width: 1.18em;
+  height: 1.18em;
+  background: currentColor;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' stroke='black' stroke-width='2' stroke-linejoin='round' stroke-linecap='round' fill='none'%3E%3Cpath d='M6 21V5a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v16l-6.5-4zM10 9h5m-2.5-2.5v5'/%3E%3C/svg%3E") center/contain no-repeat;
+}
+
+/* Each paragraph contains a link and its short description. */
+.aion-desktop [data-callout="aion-cortex"] > .callout-content {
+  --stage: clamp(302px, min(46cqw, 44vh), 448px);
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  grid-template-columns: 24% 1fr 24%;
+  grid-template-rows: repeat(2, 1fr);
+  gap: clamp(25px, 4.7cqw, 50px) 0;
+  height: var(--stage);
+  padding: 0 3.8%;
+  margin: clamp(12px, 1.6cqw, 16px) 0;
+  background: radial-gradient(ellipse at 43% 45%, #15384875, transparent 55%),
+              radial-gradient(ellipse at 64% 57%, #48295854, transparent 48%);
+}
+.aion-desktop [data-callout="aion-cortex"] .callout-content::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: radial-gradient(circle, #7296bf4a .7px, transparent 1px) center/18px 18px;
+  mask-image: radial-gradient(ellipse 76% 65%, black 32%, transparent 88%);
+}
+.aion-desktop [data-callout="aion-cortex"] p:has(img, .image-embed) {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: -1;
+  mix-blend-mode: screen;
+  mask-image: radial-gradient(ellipse calc(var(--stage) * .53) 55% at 50% 47%, black 85%, transparent);
+}
+.aion-desktop [data-callout="aion-cortex"] :is(.image-embed, img) {
+  display: block;
+  margin: auto;
+  width: var(--stage) !important;
+  max-width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.aion-desktop [data-callout="aion-cortex"] p:has(a.internal-link) {
+  --flip-x: 1;
+  --flip-y: 1;
+  --reach: calc(72% - var(--flip-y) * 6%);
+  --tint: color-mix(in srgb, var(--tone) 36%, var(--rule));
+  position: relative;
+  grid-column: var(--column, 1);
+  align-self: var(--align, end);
+  padding: clamp(11px, 1.6cqw, 18px) clamp(12px, 1.9cqw, 22px);
+  border: 1px solid var(--tint);
+  border-radius: 13px;
+  background: linear-gradient(120deg, color-mix(in srgb, var(--tone) 10%, #111b2ae8), #0d1321c9 84%);
+  box-shadow: inset 0 1px 0 #eefbff0c, 0 8px 28px #02060c50;
+  line-height: 1.3;
+  font-size: clamp(15px, 1.88cqw, 19px);
+  transition: border-color .16s ease, box-shadow .16s ease;
+}
+.aion-desktop [data-callout="aion-cortex"] p:has(a:is(:hover, :focus-visible)) {
+  border-color: var(--tone);
+  box-shadow: 0 0 24px color-mix(in srgb, var(--tone) 15%, transparent);
+}
+.aion-desktop [data-callout="aion-cortex"] p:has(a[data-href*="Core Memory"]) {
+  --tone: var(--ice);
+  --symbol: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m12 3 10 5-10 5L2 8zM2 12l10 5 10-5M2 16l10 5 10-5'/%3E%3C/svg%3E");
+}
+.aion-desktop [data-callout="aion-cortex"] p:has(a[data-href*="Active Projects"]) {
+  --column: 3;
+  --flip-x: -1;
+  --tone: var(--lilac);
+  --symbol: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 7V6a2 2 0 0 1 2-2h5l2 2h9a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2zm0 3h20'/%3E%3C/svg%3E");
+}
+.aion-desktop [data-callout="aion-cortex"] p:has(a[data-href*="Recent Logs"]) {
+  --align: start;
+  --flip-y: -1;
+  --tone: #86baff;
+  --symbol: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 4v5h5M3.4 9a9 9 0 1 1 0 6M12 7v5l3 2'/%3E%3C/svg%3E");
+}
+.aion-desktop [data-callout="aion-cortex"] p:has(a[data-href$=".canvas"]) {
+  --column: 3;
+  --align: start;
+  --flip-x: -1;
+  --flip-y: -1;
+  --tone: var(--peach);
+  --symbol: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='3' width='7' height='6' rx='1.5'/%3E%3Crect x='14' y='15' width='7' height='6' rx='1.5'/%3E%3Cpath d='M10 6h6a2 2 0 0 1 2 2v7M6 9v7a2 2 0 0 0 2 2h6'/%3E%3C/svg%3E");
+}
+.aion-desktop.markdown-preview-view [data-callout="aion-cortex"] a.internal-link {
+  display: block;
+  font-weight: 600;
+  letter-spacing: -.018em;
+  line-height: 1.25;
+}
+.aion-desktop [data-callout="aion-cortex"] em {
+  display: block;
+  font-size: clamp(12px, 1.45cqw, 14px);
+  margin-top: 4px;
+  color: var(--quiet);
+  font-style: normal;
+}
+.aion-desktop [data-callout="aion-cortex"] a.internal-link::before {
+  content: "";
+  display: block;
+  width: 1.42em;
+  height: 1.42em;
+  margin-bottom: .55em;
+  mask: var(--symbol) center/contain no-repeat;
+  background: var(--tone);
+}
+.aion-desktop [data-callout="aion-cortex"] a.internal-link::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 12px;
+  cursor: pointer;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23c7d6e6' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 18 18 6M7 6h11v11'/%3E%3C/svg%3E") top .8em right .8em/.95em no-repeat;
+}
+
+/* Circuit traces run inwards to the illustration, reversing for each quadrant. */
+.aion-desktop [data-callout="aion-cortex"] p:has(a)::before {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  left: calc(50% + var(--flip-x) * 50%);
+  top: calc(30% + var(--flip-y) * 12%);
+  width: var(--reach);
+  height: 40%;
+  background: var(--tone);
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 42' preserveAspectRatio='none'%3E%3Cpath stroke='black' stroke-opacity='.72' fill='none' vector-effect='non-scaling-stroke' d='M0 5h36l28 30h36'/%3E%3C/svg%3E") center/100% 100% no-repeat;
+  transform-origin: left;
+  transform: scale(var(--flip-x), var(--flip-y));
+}
+.aion-desktop [data-callout="aion-cortex"] p:has(a)::after {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  left: calc(50% + var(--flip-x) * (50% + var(--reach)));
+  top: calc(50% + var(--flip-y) * 25%);
+  transform: translate(-50%, -50%);
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--tone);
+  box-shadow: 0 0 0 3px #080c1490, 0 0 0 4px color-mix(in srgb, var(--tone) 70%, transparent), 0 0 10px var(--tone);
+}
+.aion-desktop [data-callout="aion-cortex"] p:has(a:is(:hover, :focus-visible))::after {
+  background: white;
+  box-shadow: 0 0 0 3px var(--tone), 0 0 18px 5px var(--tone);
+}
+@container (width < 670px) {
+  .aion-desktop [data-callout="aion-cortex"] > .callout-content {
+    --stage: clamp(205px, 55cqw, 276px);
+    height: auto;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: auto 1fr 1fr;
+    gap: 10px;
+    padding: 0;
+  }
+  .aion-desktop [data-callout="aion-cortex"] p:has(img, .image-embed) {
+    position: relative;
+    grid-column: 1 / -1;
+    height: var(--stage);
+  }
+  .aion-desktop [data-callout="aion-cortex"] p:has(a.internal-link) {
+    grid-column: auto;
+    align-self: stretch;
+    padding: 12px;
+  }
+  /* Narrow panes use two inner paths and two outer paths. Each measurement
+     is relative to its card. The two grid rows have the same height. */
+  .aion-desktop [data-callout="aion-cortex"] > .callout-content {
+    overflow: clip;
+    overflow-clip-margin: 15px;
+  }
+  .aion-desktop [data-callout="aion-cortex"] p:has(a) {
+    --inset: 34%;
+    --start-y: 0px;
+    --rise: calc(var(--stage) * .4 + 11px);
+    --run: calc(100% - var(--inset) + 6px - var(--stage) * .2);
+    --start-x: calc(50% - var(--flip-x) * (50% - var(--inset)));
+  }
+  .aion-desktop [data-callout="aion-cortex"] p:has(a:is([data-href*="Recent Logs"], [data-href$=".canvas"])) {
+    --inset: -9px;
+    --start-y: 50%;
+    --rise: calc(150% + 23px + var(--stage) * .64);
+    --run: calc(100% - var(--inset) + 6px - var(--stage) * .26);
+    --tail: 9px;
+  }
+  .aion-desktop [data-callout="aion-cortex"] p:has(a)::before {
+    left: var(--start-x);
+    top: calc(var(--start-y) - var(--rise));
+    width: var(--run);
+    height: var(--rise);
+    transform: scaleX(var(--flip-x));
+    mask: none;
+    border-top: 1px solid;
+    border-left: 1px solid;
+    border-top-left-radius: 5px;
+    color: color-mix(in srgb, var(--tone) 70%, transparent);
+    background: linear-gradient(currentColor, currentColor) left bottom / var(--tail, 0px) 1px no-repeat;
+  }
+  .aion-desktop [data-callout="aion-cortex"] p:has(a)::after {
+    left: calc(var(--start-x) + var(--flip-x) * var(--run));
+    top: calc(var(--start-y) - var(--rise));
+    width: 5px;
+    height: 5px;
+  }
+}
+@container (width < 480px) {
+  .aion-desktop [data-callout="aion-cortex"] em {font-size: 0; line-height: 0; margin: 0;}
+  .aion-desktop [data-callout="aion-bar"] .callout-content p {font-size: 12px;gap: 10px;}
+  .aion-desktop [data-callout="aion-cortex"] p:has(a.internal-link) {font-size: 14px;}
+}
+@media (prefers-reduced-motion: reduce) {
+  .aion-desktop [data-callout="aion-cortex"] p:has(a.internal-link) {transition: none;}
+}
+
+/* The checkbox is local to this Reading view. It never changes the note. */
+.aion-desktop [data-callout="aion-cortex"] :is(p, .el-p):has(.aion-pause) {
+  position: absolute;
+  right: 3.8%;
+  bottom: 0;
+  z-index: 2;
+  margin: 0;
+  line-height: 1;
+}
+.aion-desktop .aion-pause {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 8px;
+  color: var(--quiet);
+  font-size: 12px;
+  font-weight: 550;
+  cursor: pointer;
+  border-radius: 6px;
+}
+.aion-desktop .aion-pause:has(:focus-visible) {
+  outline: 2px solid var(--ice);
+  outline-offset: 1px;
+}
+.aion-desktop .aion-pause input[type="checkbox"] {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  width: 100%;
+  height: 100%;
+  cursor: pointer;
+}
+.aion-desktop .aion-pause::before {
+  content: "";
+  width: 9px;
+  height: 11px;
+  background: currentColor;
+  clip-path: polygon(0 0, 33% 0, 33% 100%, 67% 100%, 67% 0, 100% 0, 100% 100%, 0 100%);
+}
+.aion-desktop .aion-pause:has(:checked)::before {
+  clip-path: polygon(0 0, 100% 50%, 0 100%);
+}
+.aion-desktop .aion-pause :checked + span,
+.aion-desktop .aion-pause :not(:checked) + span + span {display: none;}
+@media (hover: hover) and (pointer: fine) {
+  .aion-desktop .aion-pause:hover {color: var(--ice); background: #96edf211;}
+}
+@container (width < 670px) {
+  .aion-desktop [data-callout="aion-cortex"] :is(p, .el-p):has(.aion-pause) {
+    bottom: auto;
+    top: 0;
+    right: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .aion-desktop [data-callout="aion-cortex"] :is(p, .el-p):has(.aion-pause) {display: none;}
+}
+
+/* Each route carries one incoming signal, a burst in the cortex, then a reply.
+   Negative offsets start the loop in progress. Every layer shares this clock. */
+@media (prefers-reduced-motion: no-preference) {
+  .aion-desktop [data-callout="aion-cortex"] {
+    --beat: 1.6s;
+    --loop-time: calc(4 * var(--beat));
+    --core-phase: calc(-.25 * var(--beat));
+    --projects-phase: calc(-3.25 * var(--beat));
+    --canvas-phase: calc(-2.25 * var(--beat));
+    --sessions-phase: calc(-1.25 * var(--beat));
+
+    p:has(a[data-href*="Core Memory"]) { --phase: var(--core-phase); }
+    p:has(a[data-href*="Active Projects"]) { --phase: var(--projects-phase); }
+    p:has(a[data-href$=".canvas"]) { --phase: var(--canvas-phase); }
+    p:has(a[data-href*="Recent Logs"]) { --phase: var(--sessions-phase); }
+
+    /* The picture stays fixed. Four transparent light fields share its
+       square coordinate system, with filaments following the cortical folds. */
+    p:has(.image-embed)::before, p:has(.image-embed)::after,
+    .image-embed::before, .image-embed::after {
+      content: "";
+      position: absolute;
+      pointer-events: none;
+      z-index: 1;
+      inset: 0;
+      margin: auto;
+      width: min(100%, var(--stage));
+      aspect-ratio: 1;
+      height: auto;
+      bottom: auto;
+      mix-blend-mode: screen;
+      animation: aion-synapses var(--loop-time) ease-in-out infinite;
+    }
+    .image-embed img {
+      animation: aion-radiance var(--beat) ease-in-out infinite;
+    }
+    p:has(.image-embed)::before {
+      animation-delay: var(--core-phase);
+      background:
+        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1254 1254'%3E%3Cpath fill='none' stroke='%236afaff' stroke-opacity='.85' stroke-width='3' d='M185 434Q235 436 263 391T349 374L431 389Q435 328 393 292L359 244T304 222M263 391Q266 464 343 466T431 389Q499 353 552 280L608 258M343 466Q371 512 440 559L507 601M234 504L263 482 263 391M359 244Q445 175 498 139L541 63M431 389L419 438 446 468 440 559'/%3E%3Cpath fill='white' d='M263 391m-12 0 10 -2 2 -12 2 12 10 2 -10 2 -2 12 -2 -12ZM343 466m-12 0 10 -2 2 -12 2 12 10 2 -10 2 -2 12 -2 -12ZM431 389m-12 0 10 -2 2 -12 2 12 10 2 -10 2 -2 12 -2 -12ZM359 244m-12 0 10 -2 2 -12 2 12 10 2 -10 2 -2 12 -2 -12ZM552 280m-12 0 10 -2 2 -12 2 12 10 2 -10 2 -2 12 -2 -12ZM234 504m-12 0 10 -2 2 -12 2 12 10 2 -10 2 -2 12 -2 -12ZM440 559m-12 0 10 -2 2 -12 2 12 10 2 -10 2 -2 12 -2 -12ZM498 139m-12 0 10 -2 2 -12 2 12 10 2 -10 2 -2 12 -2 -12Z'/%3E%3C/svg%3E") center/contain no-repeat,
+        radial-gradient(circle at 21.0% 31.2%, #fff 0.45%, #6afaff 1.4%, transparent 8%),
+        radial-gradient(circle at 27.4% 37.2%, #fff 0.45%, #6afaff 1.4%, transparent 8%),
+        radial-gradient(circle at 34.4% 31.0%, #fff 0.45%, #6afaff 1.4%, transparent 8%),
+        radial-gradient(circle at 28.6% 19.5%, #fff 0.45%, #6afaff 0.7%, transparent 4%),
+        radial-gradient(circle at 44.0% 22.3%, #fff 0.45%, #6afaff 0.7%, transparent 4%),
+        radial-gradient(circle at 18.7% 40.2%, #fff 0.45%, #6afaff 0.7%, transparent 4%),
+        radial-gradient(circle at 35.1% 44.6%, #fff 0.45%, #6afaff 0.7%, transparent 4%),
+        radial-gradient(circle at 39.7% 11.1%, #fff 0.45%, #6afaff 0.7%, transparent 4%);
+    }
+    .image-embed::before {
+      animation-delay: var(--projects-phase);
+      background:
+        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1254 1254'%3E%3Cpath fill='none' stroke='%23c59aff' stroke-opacity='.85' stroke-width='3' d='M469 199Q591 230 644 112T782 81L846 157Q915 185 902 272L999 358 1036 451M902 272Q831 307 848 392L782 446M644 112L740 160 782 81M740 160Q744 224 711 268L620 320 538 322M711 268Q791 264 848 392L931 467M740 160L846 157 875 106'/%3E%3Cpath fill='white' d='M740 160m-12 0 10 -2 2 -12 2 12 10 2 -10 2 -2 12 -2 -12ZM711 268m-12 0 10 -2 2 -12 2 12 10 2 -10 2 -2 12 -2 -12ZM846 157m-12 0 10 -2 2 -12 2 12 10 2 -10 2 -2 12 -2 -12ZM902 272m-12 0 10 -2 2 -12 2 12 10 2 -10 2 -2 12 -2 -12ZM999 358m-12 0 10 -2 2 -12 2 12 10 2 -10 2 -2 12 -2 -12ZM848 392m-12 0 10 -2 2 -12 2 12 10 2 -10 2 -2 12 -2 -12ZM644 112m-12 0 10 -2 2 -12 2 12 10 2 -10 2 -2 12 -2 -12ZM782 81m-12 0 10 -2 2 -12 2 12 10 2 -10 2 -2 12 -2 -12Z'/%3E%3C/svg%3E") center/contain no-repeat,
+        radial-gradient(circle at 59.0% 12.8%, #fff 0.45%, #c59aff 1.4%, transparent 8%),
+        radial-gradient(circle at 56.7% 21.4%, #fff 0.45%, #c59aff 1.4%, transparent 8%),
+        radial-gradient(circle at 67.5% 12.5%, #fff 0.45%, #c59aff 1.4%, transparent 8%),
+        radial-gradient(circle at 71.9% 21.7%, #fff 0.45%, #c59aff 0.7%, transparent 4%),
+        radial-gradient(circle at 79.7% 28.5%, #fff 0.45%, #c59aff 0.7%, transparent 4%),
+        radial-gradient(circle at 67.6% 31.3%, #fff 0.45%, #c59aff 0.7%, transparent 4%),
+        radial-gradient(circle at 51.4% 8.9%, #fff 0.45%, #c59aff 0.7%, transparent 4%),
+        radial-gradient(circle at 62.4% 6.5%, #fff 0.45%, #c59aff 0.7%, transparent 4%);
+    }
+    .image-embed::after {
+      animation-delay: var(--canvas-phase);
+      background:
+        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1254 1254'%3E%3Cpath fill='none' stroke='%23ffab6b' stroke-opacity='.85' stroke-width='3' d='M540 444L596 437 646 463Q748 469 793 412L862 352M646 463Q636 528 600 582L520 625M793 412Q819 480 841 493L932 542 1001 553M841 493L773 554 679 589 600 582M773 554Q699 515 646 463L678 332 768 312M841 493Q927 490 961 410L1004 368'/%3E%3Cpath fill='white' d='M646 463m-12 0 10 -2 2 -12 2 12 10 2 -10 2 -2 12 -2 -12ZM793 412m-12 0 10 -2 2 -12 2 12 10 2 -10 2 -2 12 -2 -12ZM841 493m-12 0 10 -2 2 -12 2 12 10 2 -10 2 -2 12 -2 -12ZM961 410m-12 0 10 -2 2 -12 2 12 10 2 -10 2 -2 12 -2 -12ZM773 554m-12 0 10 -2 2 -12 2 12 10 2 -10 2 -2 12 -2 -12ZM600 582m-12 0 10 -2 2 -12 2 12 10 2 -10 2 -2 12 -2 -12ZM932 542m-12 0 10 -2 2 -12 2 12 10 2 -10 2 -2 12 -2 -12ZM678 332m-12 0 10 -2 2 -12 2 12 10 2 -10 2 -2 12 -2 -12Z'/%3E%3C/svg%3E") center/contain no-repeat,
+        radial-gradient(circle at 51.5% 36.9%, #fff 0.45%, #ffab6b 1.4%, transparent 8%),
+        radial-gradient(circle at 63.2% 32.9%, #fff 0.45%, #ffab6b 1.4%, transparent 8%),
+        radial-gradient(circle at 67.1% 39.3%, #fff 0.45%, #ffab6b 1.4%, transparent 8%),
+        radial-gradient(circle at 76.6% 32.7%, #fff 0.45%, #ffab6b 0.7%, transparent 4%),
+        radial-gradient(circle at 61.6% 44.2%, #fff 0.45%, #ffab6b 0.7%, transparent 4%),
+        radial-gradient(circle at 47.8% 46.4%, #fff 0.45%, #ffab6b 0.7%, transparent 4%),
+        radial-gradient(circle at 74.3% 43.2%, #fff 0.45%, #ffab6b 0.7%, transparent 4%),
+        radial-gradient(circle at 54.1% 26.5%, #fff 0.45%, #ffab6b 0.7%, transparent 4%);
+    }
+    p:has(.image-embed)::after {
+      animation-delay: var(--sessions-phase);
+      background:
+        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1254 1254'%3E%3Cpath fill='none' stroke='%237ebcff' stroke-opacity='.85' stroke-width='3' d='M286 583Q331 460 320 329L425 168 488 95M320 329L404 323 514 245Q562 224 597 170T640 70L705 37M425 168L504 187 514 245Q534 297 514 359L458 467 488 537 464 619M458 467Q517 441 610 379L676 410M514 359L610 379 641 300M597 170L533 83'/%3E%3Cpath fill='white' d='M320 329m-12 0 10 -2 2 -12 2 12 10 2 -10 2 -2 12 -2 -12ZM425 168m-12 0 10 -2 2 -12 2 12 10 2 -10 2 -2 12 -2 -12ZM514 245m-12 0 10 -2 2 -12 2 12 10 2 -10 2 -2 12 -2 -12ZM597 170m-12 0 10 -2 2 -12 2 12 10 2 -10 2 -2 12 -2 -12ZM514 359m-12 0 10 -2 2 -12 2 12 10 2 -10 2 -2 12 -2 -12ZM458 467m-12 0 10 -2 2 -12 2 12 10 2 -10 2 -2 12 -2 -12ZM610 379m-12 0 10 -2 2 -12 2 12 10 2 -10 2 -2 12 -2 -12ZM640 70m-12 0 10 -2 2 -12 2 12 10 2 -10 2 -2 12 -2 -12Z'/%3E%3C/svg%3E") center/contain no-repeat,
+        radial-gradient(circle at 25.5% 26.2%, #fff 0.45%, #7ebcff 1.4%, transparent 8%),
+        radial-gradient(circle at 33.9% 13.4%, #fff 0.45%, #7ebcff 1.4%, transparent 8%),
+        radial-gradient(circle at 41.0% 19.5%, #fff 0.45%, #7ebcff 1.4%, transparent 8%),
+        radial-gradient(circle at 47.6% 13.6%, #fff 0.45%, #7ebcff 0.7%, transparent 4%),
+        radial-gradient(circle at 41.0% 28.6%, #fff 0.45%, #7ebcff 0.7%, transparent 4%),
+        radial-gradient(circle at 36.5% 37.2%, #fff 0.45%, #7ebcff 0.7%, transparent 4%),
+        radial-gradient(circle at 48.6% 30.2%, #fff 0.45%, #7ebcff 0.7%, transparent 4%),
+        radial-gradient(circle at 51.0% 5.6%, #fff 0.45%, #7ebcff 0.7%, transparent 4%);
+    }
+
+    /* The dots follow the bends at 36% and 64% of the original SVG trace.
+       The runner's width and height match the trace so percentage transforms
+       always follow it, even as the pane or the cards change size. */
+    p:has(a)::before {
+      animation: aion-conduct var(--loop-time) ease-in-out var(--phase) infinite;
+    }
+    p:has(a)::after {
+      animation: aion-contact var(--loop-time) ease-in-out var(--phase) infinite;
+    }
+    a.internal-link::before {
+      animation: aion-indicator var(--loop-time) ease-in-out var(--phase) infinite;
+    }
+    em::before, em::after {
+      content: "";
+      position: absolute;
+      pointer-events: none;
+      z-index: 1;
+      width: var(--reach);
+      height: 40%;
+      left: calc(50% + var(--flip-x) * 50%);
+      top: calc(30% - var(--flip-y) * 3.24%);
+      transform-origin: left center;
+      --direction: scale(var(--flip-x), var(--flip-y));
+      --source: translate(-50%, 0);
+      --bend-one: translate(-14%, 0);
+      --bend-two: translate(14%, 71.43%);
+      --target: translate(50%, 71.43%);
+      background: radial-gradient(circle, white 0 1.6px, var(--tone) 2.3px, transparent 6px),
+                  radial-gradient(circle, var(--tone), transparent 15px);
+      animation: aion-signal var(--loop-time) linear var(--phase) infinite;
+    }
+    em::after {
+      background: radial-gradient(circle, var(--tone) 0 1px, transparent 6px);
+      animation-delay: calc(var(--phase) + 80ms);
+    }
+    /* Change only the path coordinates on resize so the signals keep time. */
+    @container (width < 670px) {
+      em::before, em::after {
+        width: var(--run);
+        height: var(--rise);
+        left: var(--start-x);
+        top: calc(var(--start-y) - var(--rise));
+        --direction: scaleX(var(--flip-x));
+        --source: translate(-50%, 50%);
+        --bend-one: translate(-50%, 3%);
+        --bend-two: translate(-50%, -50%);
+        --target: translate(50%, -50%);
+      }
+    }
+    &:has(.aion-pause input:checked) {
+      /* Show a clean resting frame even when Obsidian rebuilds the pane. */
+      .image-embed img, ::before, ::after {animation-play-state: paused;}
+      p:has(.image-embed)::before, p:has(.image-embed)::after,
+      .image-embed::before, .image-embed::after, em::before, em::after {
+        visibility: hidden;
+      }
+      .image-embed img, p:has(a)::before, p:has(a)::after, a.internal-link::before {
+        opacity: 1 !important;
+      }
+      p:has(a)::after {transform: translate(-50%, -50%) !important;}
+    }
+  }
+}
+@keyframes aion-signal {
+  0%, 40%, 100% {transform: var(--direction) var(--source); opacity: 0;}
+  2%, 14%, 26%, 38% {opacity: 1;}
+  5%, 35% {transform: var(--direction) var(--bend-one);}
+  11%, 29% {transform: var(--direction) var(--bend-two);}
+  16%, 24% {transform: var(--direction) var(--target); opacity: 0;}
+}
+@keyframes aion-contact {
+  0%, 10%, 33%, 100% {transform: translate(-50%, -50%); opacity: .84;}
+  16%, 24% {transform: translate(-50%, -50%) scale(1.35); opacity: 1;}
+}
+@keyframes aion-conduct {
+  0%, 42%, 100% {opacity: .56;}
+  8%, 32% {opacity: 1;}
+}
+@keyframes aion-indicator {
+  0%, 4%, 38%, 42% {opacity: 1;}
+  17%, 28%, 60%, 95% {opacity: .75;}
+  100% {opacity: 1;}
+}
+@keyframes aion-synapses {
+  0%, 11%, 37%, 100% {opacity: 0;}
+  17% {opacity: 1;}
+  21% {opacity: .5;}
+  24% {opacity: .86;}
+}
+@keyframes aion-radiance {
+  0%, 100% {opacity: .86;}
+  50% {opacity: 1;}
+}
+
+/* Native Bases and the standalone Dataview tables share the same surface. */
+.markdown-preview-view:is(.aion-desktop, .aion-library) {
+  --table-border-color: var(--rule);
+  --table-header-background: #162133;
+  --table-row-background-hover: #142136;
+  --bases-embed-border-color: var(--rule);
+  --bases-embed-border-width: 1px;
+  --bases-embed-border-radius: 13px;
+  --bases-table-border-color: #1d293b;
+  --bases-table-column-border-width: 0px;
+  --bases-table-header-background: var(--table-header-background);
+  --bases-table-header-color: var(--quiet);
+  --bases-table-row-background-hover: var(--table-row-background-hover);
+  --bases-table-row-height: 36px;
+  --bases-table-font-size: 14px;
+  --bases-table-header-weight: 550;
+  --bases-table-cell-padding-x: 12px;
+  --tag-background: #a88aff1c;
+  --tag-color: #c4b0ff;
+}
+.aion-desktop.markdown-preview-view h2 {
+  --tone: var(--ice);
+  --symbol: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 12h5l3-9 4 18 3-9h5'/%3E%3C/svg%3E");
+  display: flex;
+  align-items: center;
+  gap: .55em;
+  font: 600 clamp(20px, 2.45cqw, 26px)/1.3 var(--font-display);
+  letter-spacing: -.025em;
+  margin: 1.4em 0 .55em;
+}
+.aion-desktop.markdown-preview-view h2[data-heading="Recent memories"] {margin-top: .45em;}
+.aion-desktop.markdown-preview-view h2[data-heading="Priority memories"] {
+  --tone: var(--peach);
+  --symbol: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m12 2 3 6.5 7 1-5 5 1.2 7L12 18l-6.2 3.5L7 14.5l-5-5 7-1z'/%3E%3C/svg%3E");
+}
+.aion-desktop.markdown-preview-view h2[data-heading="Active entities by tag"] {
+  --tone: var(--lilac);
+  --symbol: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 4h9l10 10-8 8L3 11z'/%3E%3Ccircle cx='8' cy='9' r='1.4'/%3E%3C/svg%3E");
+}
+.aion-desktop.markdown-preview-view h2::before {
+  content: "";
+  width: 1em;
+  height: 1em;
+  flex: none;
+  background: var(--tone);
+  mask: var(--symbol) center/contain no-repeat;
+}
+.markdown-preview-view:is(.aion-desktop, .aion-library) :is(.bases-embed, .block-language-dataview, .block-language-aion-shared) {
+  background: var(--surface);
+  border: 1px solid var(--rule);
+  border-radius: 12px;
+  overflow: hidden;
+}
+.markdown-preview-view:is(.aion-desktop, .aion-library) .bases-header {
+  color: var(--quiet);
+  padding: 5px 8px;
+  background: var(--surface);
+}
+.markdown-preview-view:is(.aion-desktop, .aion-library) .bases-table-cell {
+  border-right-color: transparent;
+  font-variant-numeric: tabular-nums;
+}
+.markdown-preview-view:is(.aion-desktop, .aion-library) :is(.bases-embed, table.dataview) a.internal-link,
+.markdown-preview-view:is(.aion-desktop, .aion-library) a.aion-note {
+  color: #abe9f6;
+  text-decoration: none;
+  font-weight: 500;
+}
+.markdown-preview-view:is(.aion-desktop, .aion-library) :is(.bases-embed, table.dataview) a.internal-link:hover,
+.markdown-preview-view:is(.aion-desktop, .aion-library) a.aion-note:hover {
+  color: white;
+  text-decoration: underline;
+}
+.markdown-preview-view:is(.aion-desktop, .aion-library) :is(.block-language-dataview, .block-language-aion-shared) {overflow-x: auto;}
+.block-language-aion-shared .aion-status {padding: .9em 1em; color: var(--text-muted);}
+.block-language-aion-shared .aion-note {cursor: pointer;}
+.block-language-aion-shared .aion-table tbody tr:hover {background: var(--table-row-background-hover);}
+.block-language-aion-shared .aion-table td:last-child {white-space: nowrap; font-variant-numeric: tabular-nums;}
+.aion-desktop.markdown-preview-view table.dataview {
+  width: 100%;
+  margin: 0;
+  font-size: .92em;
+  border-collapse: collapse;
+}
+.aion-desktop.markdown-preview-view table.dataview :is(td, th) {
+  border: 0;
+  border-bottom: 1px solid var(--rule);
+  padding: .65em 1em;
+  text-align: left;
+  vertical-align: top;
+  min-width: 7em;
+}
+.aion-desktop.markdown-preview-view table.dataview th {
+  color: var(--quiet);
+  background: var(--table-header-background);
+}
+.aion-desktop table.dataview tbody ul {margin: 0; padding-left: 1em;}
+.aion-library.markdown-preview-view h1 {
+  font: 600 clamp(26px, 4cqw, 38px)/1.25 var(--font-display);
+  letter-spacing: -.035em;
+  padding-bottom: .6em;
+  border-bottom: 1px solid var(--rule);
+}
+.aion-library.markdown-preview-view p {color: var(--quiet);}
+
+
+/* Match the active pane and the surrounding dark workspace while Aion is in use. */
+.workspace-leaf-content:has(.markdown-preview-view:is(.aion-desktop, .aion-library)) .view-header {
+  background: #080c14;
+  color: #afc1d6;
+  border-color: #1b2534;
+  --text-muted: #afc1d6;
+  --icon-color: #afc1d6;
+}
+body.theme-dark:has(.workspace-leaf.mod-active .markdown-preview-view:is(.aion-desktop, .aion-library))
+  :is(.workspace-split.mod-left-split, .workspace-ribbon, .workspace-tab-header-container, .status-bar, .titlebar-button-container) {
+  --background-secondary: #0e1420;
+  --background-secondary-alt: #0a101a;
+  --background-primary: #080c14;
+  --background-modifier-border: #232e40;
+  --tab-container-background: #0e1420;
+  --tab-background-active: #080c14;
+  --tab-text-color-focused-active-current: #a7edff;
+  --titlebar-background: #0e1420;
+  --titlebar-background-focused: #0e1420;
+  --ribbon-background: #0c121d;
+  --nav-item-color: #b8c7dc;
+  --status-bar-background: #0e1420;
+  --status-bar-border-color: #232e40;
+  --icon-color: #9cadc5;
+  --icon-color-focused: #96edf2;
+}
+.aion-library.markdown-preview-view {
+  --file-line-width: 840px;
+  --bold-color: var(--ink);
+  --code-background: #192333;
+  --code-normal: #d2bcff;
+}
+.aion-library.markdown-preview-view :is(.block-language-dataview, .block-language-aion-shared) {padding-inline: 1em;}
+
+/* Match the linked memory desktop only, including its central navigation card. */
+.canvas-wrapper:has(.aion-library):has(a:is([data-href$="00_System/Dashboard"], [data-href$="Examples/Example Dashboard"])) {
+  --canvas-background: #080c14;
+  --canvas-dot: #23344a;
+  --canvas-color: 93, 145, 174;
+  --canvas-card-label-color: #b8c7dc;
+  --background-primary: #101826;
+  --background-secondary: #131e2d;
+  --text-normal: #edf6ff;
+  --text-muted: #b8c7dc;
+  --h2-color: #edf6ff;
+  --link-color: #96edf2;
+  --link-color-hover: #fff;
+  --canvas-node-border: #40576a;
+}

@@ -1,0 +1,72 @@
+{
+  "nodes": [
+    {
+      "id": "ed27d7c120fb861f",
+      "type": "text",
+      "x": 400,
+      "y": 0,
+      "width": 520,
+      "height": 130,
+      "text": "## Aion · Examples\n\n[[00_System/Examples/Example Dashboard|Open dashboard]]   ·   [[00_System/Examples/Example Guide|Add a memory]]"
+    },
+    {
+      "id": "4903d52fdc33a019",
+      "type": "file",
+      "file": "00_System/Examples/Views/Core Memory.md",
+      "x": 0,
+      "y": 255,
+      "width": 400,
+      "height": 425,
+      "color": "#79DDE8"
+    },
+    {
+      "id": "6f625baa07838345",
+      "type": "file",
+      "file": "00_System/Examples/Views/Recent Logs.md",
+      "x": 460,
+      "y": 255,
+      "width": 400,
+      "height": 425,
+      "color": "#86BAFF"
+    },
+    {
+      "id": "c8d94a615b9bb3a3",
+      "type": "file",
+      "file": "00_System/Examples/Views/Active Projects.md",
+      "x": 920,
+      "y": 255,
+      "width": 400,
+      "height": 425,
+      "color": "#CAA3FF"
+    }
+  ],
+  "edges": [
+    {
+      "id": "b126386a5703dccc",
+      "fromNode": "ed27d7c120fb861f",
+      "fromSide": "bottom",
+      "toNode": "4903d52fdc33a019",
+      "toSide": "top",
+      "toEnd": "none",
+      "color": "#79DDE8"
+    },
+    {
+      "id": "30993310dc46bc2a",
+      "fromNode": "ed27d7c120fb861f",
+      "fromSide": "bottom",
+      "toNode": "6f625baa07838345",
+      "toSide": "top",
+      "toEnd": "none",
+      "color": "#86BAFF"
+    },
+    {
+      "id": "01b3d9432d268d6f",
+      "fromNode": "ed27d7c120fb861f",
+      "fromSide": "bottom",
+      "toNode": "c8d94a615b9bb3a3",
+      "toSide": "top",
+      "toEnd": "none",
+      "color": "#CAA3FF"
+    }
+  ]
+}

@@ -1,0 +1,16 @@
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+dist/
+build/
+.aion.lock
+vault/.obsidian/workspace*.json
+vault/.obsidian/plugins/*
+!vault/.obsidian/plugins/aion-shared/
+vault/.obsidian/plugins/aion-shared/data.json
+vault/.trash/
+web/node_modules/
