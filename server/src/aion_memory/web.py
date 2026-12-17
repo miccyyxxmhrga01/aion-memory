@@ -24,6 +24,7 @@ from starlette.responses import FileResponse, JSONResponse, Response
 from starlette.routing import Mount, Route
 from starlette.staticfiles import StaticFiles
 
+from .graph import memory_nodes
 from .notes import HEADER, Importance, Kind, MemoryFormatError, Note, tag_name
 from .shared import ASSISTANTS, OVERVIEWS, PREFIX, SharedVault, _split
 from .store import Vault, _validate_entry
@@ -679,10 +680,11 @@ def create_app(
                     # The brain covers the full vault even when the activity feed is capped.
                     # Edits change recency, but should not rearrange the brain.
                     candidates.sort(key=lambda row: (row[0].metadata.created, row[0].path))
-                    nodes = [
-                        {"path": note.path, "title": title or note.title}
-                        for note, _, title, *_ in candidates
-                    ]
+                    nodes = memory_nodes(
+                        [(note, title) for note, _, title, *_ in candidates],
+                        vault.root.name,
+                        OVERVIEWS if mode == "shared" else set(),
+                    )
                     return JSONResponse({"items": items, "nodes": nodes})
 
             return JSONResponse({"items": items})

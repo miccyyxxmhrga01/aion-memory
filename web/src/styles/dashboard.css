@@ -275,6 +275,46 @@
   --point-size: clamp(5px, 1cqmin, 9px);
   --target: clamp(14px, 3cqmin, 24px);
 }
+.memory-links {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  stroke-linecap: round;
+}
+.memory-link {
+  opacity: .86;
+  transition: opacity 160ms ease;
+}
+.link-line { stroke-width: 2.6; }
+.link-glow { stroke-width: 8; opacity: .24; }
+.link-pulse { display: none; }
+.memory-layer[data-exploring] .memory-link:not([data-active]) { opacity: .13; }
+.memory-link[data-active] { opacity: 1; }
+.memory-link[data-active] .link-glow { stroke: #5ceaff; stroke-width: 12; opacity: .39; }
+.memory-link[data-active] .link-line { stroke: #87eaff; stroke-width: 3.8; }
+@media (prefers-reduced-motion: no-preference) {
+  .memory-layer[data-paused="false"] .memory-link[data-active] .link-pulse {
+    display: inline;
+    stroke: white;
+    stroke-width: 10;
+    stroke-dasharray: 6 94;
+    filter: drop-shadow(0 0 4px #e4ffff) drop-shadow(0 0 8px #32d6ff);
+    animation: link-travel 1.25s linear infinite;
+  }
+  .memory-layer[data-paused="false"] .memory-link[data-active] .link-return {
+    animation-direction: reverse;
+  }
+  .memory-layer[data-paused="false"] .memory-link[data-active] .link-glow {
+    animation: link-flash 1.25s ease-in-out infinite;
+  }
+}
+@keyframes link-travel { to { stroke-dashoffset: -100; } }
+@keyframes link-flash {
+  0%, 100% { opacity: .18; }
+  42% { opacity: .68; }
+}
 .memory-node {
   --light: #48dfff;
   position: absolute;
@@ -289,6 +329,7 @@
   place-items: center;
   color: var(--light);
   pointer-events: auto;
+  transition: opacity 160ms ease;
   background:
     linear-gradient(transparent, #ffffff99, transparent) center / 1px 100% no-repeat,
     linear-gradient(90deg, transparent, #ffffff99, transparent) center / 100% 1px no-repeat;
@@ -317,6 +358,9 @@
 }
 .memory-node[data-far]::before { transform: scale(.84); opacity: .9; }
 .memory-node[data-far]::after { opacity: .58; }
+.memory-layer[data-exploring] .memory-node:not([data-linked], [data-preview]) { opacity: .44; }
+.memory-node[data-linked]::before { transform: scale(1.14); opacity: 1; }
+.memory-node[data-linked]::after { border-color: #b7faff; opacity: 1; }
 @keyframes memory-pulse {
   from { scale: .86; }
   to { scale: 1.15; }
@@ -331,9 +375,8 @@
   width: max-content;
   max-width: min(280px, 85cqw);
   left: 50%;
-  bottom: calc(50% + 21px);
-  /* Keep even long titles inside the map when the brain faces sideways. */
-  translate: clamp(calc(10px - 50cqw - var(--dx, 0px)), -50%, calc(50cqw - var(--dx, 0px) - 100% - 10px)) 0;
+  top: 50%;
+  translate: -50% calc(-100% - 22px);
   padding: 8px 13px;
   border: 1px solid color-mix(in srgb, var(--light) 58%, transparent);
   border-radius: 10px;
@@ -353,7 +396,6 @@
   transform: translateY(4px);
   transition: opacity 120ms ease, transform 160ms var(--ease-out);
 }
-.memory-node[data-below] .memory-title { top: calc(50% + 21px); bottom: auto; }
 .cortex-interaction[data-dragging] :is(.memory-node, .cortex-canvas) { cursor: grabbing; }
 .memory-node[data-preview] {
   z-index: 1000 !important;

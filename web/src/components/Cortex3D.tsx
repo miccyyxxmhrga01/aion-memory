@@ -1,9 +1,10 @@
-import { type CSSProperties, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import type { MemoryNode } from '../types';
 import { createGlow } from './cortexGlow';
 import { makeSculpture, signalState } from './cortexMaterials';
+import { bindMemoryLinks, MemoryLinks } from './MemoryLinks';
 import { createMemoryMap } from './memoryMap';
 
 const MODEL = new URL('../assets/aion.glb', import.meta.url).href;
@@ -12,14 +13,14 @@ const START_PITCH = .105;
 const tilt = (angle: number) => THREE.MathUtils.clamp(angle, -.88, .94);
 
 // On the WebGL fallback, distribute the same buttons over the portrait.
-function portraitPosition(i: number, count: number) {
+function portraitPoint(i: number, count: number) {
   const radius = Math.sqrt((i + .5) / count);
-  const dx = 30 * radius * Math.cos(i * 2.4);
-  const dy = 22 * radius * Math.sin(i * 2.4) - 18;
-  return {
-    style: { '--dx': `${dx}cqw`, transform: `translate(var(--dx), ${dy}cqh)` } as CSSProperties,
-    'data-below': dy < -18 ? '' : undefined,
-  };
+  return { x: .6 * radius * Math.cos(i * 2.4), y: .36 - .44 * radius * Math.sin(i * 2.4) };
+}
+
+function portraitPosition(i: number, count: number) {
+  const { x, y } = portraitPoint(i, count);
+  return { transform: `translate(${x * 50}cqw, ${-y * 50}cqh)` };
 }
 
 function release(root: THREE.Object3D) {
@@ -46,6 +47,7 @@ export function Cortex3D({ paused, nodes, onOpenNote }: CortexProps) {
   const stage = useRef<HTMLDivElement>(null);
   const layer = useRef<HTMLDivElement>(null);
   const map = useRef<ReturnType<typeof createMemoryMap>>();
+  const links = useRef<ReturnType<typeof bindMemoryLinks>>();
   const moved = useRef(false);
   const preview = useRef<HTMLButtonElement | null>(null);
   const stopped = useRef(paused);
@@ -60,10 +62,15 @@ export function Cortex3D({ paused, nodes, onOpenNote }: CortexProps) {
     preview.current?.removeAttribute('data-preview');
     preview.current = button;
     button?.setAttribute('data-preview', '');
+    links.current?.highlight(button);
   }
 
   useLayoutEffect(() => {
-    if (!preview.current?.isConnected) showTitle(null);
+    if (!layer.current) return;
+    if (!preview.current?.isConnected) preview.current = null;
+    links.current = bindMemoryLinks(layer.current);
+    links.current.highlight(preview.current);
+    if (failed) links.current.draw(nodes.map((_, i) => portraitPoint(i, nodes.length)));
     map.current?.sync();
     refresh.current?.();
   }, [nodes, failed]);
@@ -132,8 +139,12 @@ export function Cortex3D({ paused, nodes, onOpenNote }: CortexProps) {
       }
       scene.position.y = .014 * Math.sin(t * .95);
       glow.render(scene, camera);
-      map.current?.project(width);
+      projectNodes();
       dirty = false;
+    }
+    function projectNodes() {
+      const points = map.current?.project(width);
+      if (points) links.current?.draw(points);
     }
     function invalidate() {
       dirty = true;
@@ -256,7 +267,7 @@ export function Cortex3D({ paused, nodes, onOpenNote }: CortexProps) {
       map.current = createMemoryMap(markers, junctions, cortex.geometry, scene, camera);
       loaded = true;
       resize();
-      map.current.project(width);
+      projectNodes();
       setReady(true);
     }).catch(fail);
 
@@ -299,10 +310,11 @@ export function Cortex3D({ paused, nodes, onOpenNote }: CortexProps) {
       <div ref={layer} key={failed ? 'portrait' : 'model'} className="memory-layer"
         role="group" aria-label="Memory nodes"
         hidden={!ready && !failed} data-paused={paused} data-dense={nodes.length > 40}>
+        <MemoryLinks nodes={nodes} />
         {nodes.map(({ path, title }, i) => (
           <button key={path} type="button" className="memory-node" aria-label={title}
             aria-haspopup="dialog"
-            {...(failed ? portraitPosition(i, nodes.length) : {})}
+            style={failed ? portraitPosition(i, nodes.length) : undefined}
             onPointerEnter={(e) => {
               if (!e.buttons && e.pointerType !== 'touch') showTitle(e.currentTarget);
             }}

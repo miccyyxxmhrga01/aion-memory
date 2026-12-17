@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 
 // Spread the first few memories across the initial view, then fill its gaps.
-// The points themselves are junctions of the 3D fibers, in model coordinates.
+// Use model coordinates so the memory points rotate with the cortex.
 function spreadJunctions(points: THREE.Vector3[], view: THREE.Matrix4) {
   const pool = points.map((point) => {
     const screen = point.clone().applyMatrix4(view);
@@ -80,6 +80,9 @@ export function createMemoryMap(
   const vertices = cortex.getAttribute('position');
   const slots = new Map<HTMLButtonElement, number>();
   let markers: Marker[] = [];
+  let points: THREE.Vector3[] = [];
+  let previousSize = 0;
+  const previousView = new THREE.Matrix4();
 
   function sync() {
     // React keys buttons by vault path. Preserve those slots across live edits,
@@ -89,7 +92,8 @@ export function createMemoryMap(
     }
     const used = new Set(slots.values());
     let free = 0;
-    for (const button of layer.querySelectorAll('button')) {
+    const buttons = Array.from(layer.querySelectorAll('button'));
+    for (const button of buttons) {
       if (slots.has(button)) continue;
       while (used.has(free)) free++;
       const slot = free++;
@@ -106,9 +110,12 @@ export function createMemoryMap(
       button.style.setProperty('--light', color);
       button.style.setProperty('--offset', `-${(slot * 1.37) % 3}s`);
     }
-    markers = Array.from(slots, ([button, slot]) => ({
-      button, anchor: anchors[slot], screen: new THREE.Vector3(),
+    markers = buttons.map((button) => ({
+      button, anchor: anchors[slots.get(button)!], screen: new THREE.Vector3(),
     }));
+    // separate() sorts markers along the X axis. Preserve node order for links.
+    points = markers.map(({ screen }) => screen);
+    previousSize = -1;
   }
 
   const centerDepth = new THREE.Vector3().project(camera).z;
@@ -116,6 +123,9 @@ export function createMemoryMap(
     // Reuse the exact camera and model matrices used by the last WebGL draw.
     // No layout reads or React state updates in the animation loop.
     const transform = projection();
+    if (size === previousSize && previousView.equals(transform)) return;
+    previousSize = size;
+    previousView.copy(transform);
     for (const { anchor, screen } of markers) screen.copy(anchor).applyMatrix4(transform);
     const gap = THREE.MathUtils.clamp(size * .048, 22, 32);
     if (size > 0 && markers.length > 1) {
@@ -125,11 +135,10 @@ export function createMemoryMap(
       const dx = (p.x * size / 2).toFixed(2);
       const dy = (-p.y * size / 2).toFixed(2);
       button.style.transform = `translate3d(${dx}px, ${dy}px, 0)`;
-      button.style.setProperty('--dx', `${dx}px`);
       button.style.zIndex = String(Math.round((1 - p.z) * 10000));
       button.toggleAttribute('data-far', p.z > centerDepth);
-      button.toggleAttribute('data-below', p.y > .36);
     }
+    return points;
   }
   sync();
   return { sync, project };

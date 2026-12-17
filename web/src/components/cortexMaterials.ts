@@ -158,8 +158,8 @@ const colors = [
   [0.04, .68, 1], [.14, .31, 1], [.68, .17, 1], [1, .22, .51], [1, .44, .094], [.06, .91, 1],
 ].map(([r,g,b]) => new THREE.Vector3(r,g,b));
 
-function network(meshes: BrainMeshes, uniforms: Signals) {
-  // Seed once so the same nodes can be followed through every rotation.
+function anatomy(meshes: BrainMeshes, uniforms: Signals) {
+  // Stable sample positions for the real memory markers and surface dust.
   let seed = 109;
   function random() {
     seed = (Math.imul(1664525, seed) + 1013904223) >>> 0;
@@ -190,24 +190,6 @@ function network(meshes: BrainMeshes, uniforms: Signals) {
     return { p, normal, tint: colors[index], phase: random() };
   }
 
-  // A curved axon shares its pulse time and color interpolation across segments.
-  function link(a: Node, b: Node, strength: number, lift: number, count: number) {
-    const phase = random();
-    const normal = new THREE.Vector3(), tint = new THREE.Vector3(), p = new THREE.Vector3();
-    for (let k=0; k<=count; k++) {
-      const u = k/count;
-      normal.lerpVectors(a.normal,b.normal,u);
-      p.lerpVectors(a.p,b.p,u).addScaledVector(normal,lift*4*u*(1-u));
-      tint.lerpVectors(a.tint,b.tint,u);
-      for (let i=0; i<(k===0 || k===count ? 1 : 2); i++) {
-        p.toArray(links,links.length);
-        normal.toArray(directions,directions.length);
-        tint.toArray(shades,shades.length);
-        strands.push(u,phase,strength);
-      }
-    }
-  }
-
   const hubs: Node[] = [];
   for (let tries=0; tries<1500 && hubs.length<127; tries++) {
     const node = sample('Cortex',.008+random()*.019);
@@ -223,34 +205,28 @@ function network(meshes: BrainMeshes, uniforms: Signals) {
     nodes.push(node);
     point(node, 2+random()*2);
   }
-  for (let i=0; i<nodes.length; i++) {
-    const a = nodes[i];
-    for (let j=i+1; j<nodes.length; j++) {
-      const b = nodes[j];
-      const d = a.p.distanceToSquared(b.p);
-      if (d<.002) continue;
-      if (j<hubs.length && d<.235) link(a,b,.235+random()*.15,.04*random(),6);
-      else if (d<.058 && random()<.72) link(a,b,.045+random()*.084,.015*random(),2);
-    }
-  }
   for (let i=0; i<14800; i++) {
     const part = i<11800 ? 'Cortex' : i<13800 ? 'Cerebellum' : 'Stem';
     const node = sample(part,random()**3*.044);
     if (node.p.y>-1.01) point(node,1.4+random()**3*3.8);
   }
 
-  // Thin bundles wrap over the back of the brain and converge in the stem.
+  // Only the anatomical brainstem uses decorative fibers. All connections
+  // across the cortex are drawn by MemoryLinks from the current vault.
   for (let i=0; i<76; i++) {
     const angle = random()*Math.PI*2;
     const hue = colors[i%6];
-    let previous: Node | undefined;
+    const phase = random();
     for (let k=0;k<=26;k++) {
       const t = k/26, r = .048+(1-t)**1.9*(.28+random()*.014);
       const normal = new THREE.Vector3(Math.cos(angle+.85*t),0,Math.sin(angle+.85*t));
       const p = new THREE.Vector3(.065+.248*t*t*(3-2*t),-.147-.848*t,0).addScaledVector(normal,r);
-      const node = { p, normal, tint: hue, phase: random() };
-      if (previous) link(previous,node,.085*(1-t**4),0,1);
-      previous = node;
+      for (let j=0; j<(k===0 || k===26 ? 1 : 2); j++) {
+        p.toArray(links,links.length);
+        normal.toArray(directions,directions.length);
+        hue.toArray(shades,shades.length);
+        strands.push(t,phase,.085*(1-t**4));
+      }
     }
   }
 
@@ -288,7 +264,7 @@ export function makeSculpture(meshes: BrainMeshes, uniforms: Signals) {
       vertexShader: surfaceVertex, fragmentShader: surfaceFragment,
     })));
   }
-  const { junctions, fibers, stars } = network(meshes,uniforms);
+  const { junctions, fibers, stars } = anatomy(meshes,uniforms);
   group.add(fibers, stars);
   return { group, junctions };
 }

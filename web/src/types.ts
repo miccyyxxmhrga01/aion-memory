@@ -36,9 +36,12 @@ export interface MemoryMetadata {
 export interface MemoryNode {
   path: string;
   title: string;
+  links: string[];
 }
 
-export interface MemorySummaryItem extends MemoryNode {
+export interface MemorySummaryItem {
+  path: string;
+  title: string;
   display_title: string;
   metadata: MemoryMetadata;
   assistant: string | null;

@@ -330,7 +330,7 @@ def test_brain_nodes_map_to_current_vault_notes(dual_vaults: tuple[Path, Path]) 
             app, "GET", "/api/memories/note", query=urlencode({"path": node["path"]})
         )
         assert status == 200
-        assert node == {"path": note["path"], "title": note["display_title"]}
+        assert node == {"path": note["path"], "title": note["display_title"], "links": []}
     assert any(node["title"] == "Session 5" for node in nodes)
 
     # An edit changes recency but not which note each point represents.
@@ -353,10 +353,77 @@ def test_brain_nodes_exceed_summary_limit(dual_vaults: tuple[Path, Path]) -> Non
             f"---\ndate: 2026-01-01\nassistant: Codex\n---\n\n# Test {index}\n", encoding="utf-8"
         )
     app = create_app(shared_path=shared, standalone_path=standalone)
+    source = shared / "Sessions" / "2026-01-01 - Codex - Test 0.md"
+    with source.open("a", encoding="utf-8") as file:
+        file.write("\n[[Core standard]]\n")
     status, data = request_json(app, "GET", "/api/memories", query="limit=80&include_nodes=1")
     assert status == 200
     assert len(data["items"]) == 80
     assert len({n["path"] for n in data["nodes"]}) == 209
+    by_title = {n["title"]: n for n in data["nodes"]}
+    target = by_title["Core standard"]["path"]
+    assert target not in {item["path"] for item in data["items"]}
+    assert by_title["Test 0"]["links"] == [target]
+
+
+def test_brain_links_follow_real_references_and_edits(dual_vaults: tuple[Path, Path]) -> None:
+    shared, standalone = dual_vaults
+    app = create_app(shared_path=shared, standalone_path=standalone)
+
+    def graph() -> dict[str, dict[str, Any]]:
+        status, data = request_json(app, "GET", "/api/memories", query="include_nodes=1")
+        assert status == 200
+        return {node["title"]: node for node in data["nodes"]}
+
+    before = graph()
+    rule = before["Core standard"]["path"]
+    project = before["Cortex project"]["path"]
+    log = before["Session 1"]["path"]
+    source = shared / log
+    original = source.read_text(encoding="utf-8")
+    source.write_text(
+        original
+        + f"\n[[{Path(rule).stem}#Details|the rule]] and [[AI Memory/{rule}]]\n"
+        + f"![[{project}#^block]] and [[CORTEX PROJECT|again]]\n"
+        + "[reference](../" + before["Reference tool"]["path"].replace(" ", "%20") + ")\n"
+        + "[[Projects]] [[Session 1]] [[Missing]] [[#here]] [[../../Session 5]]\n"
+        + "`[[Session 2]]` \\[[Session 2]] <!-- [[Session 2]] --> %% [[Session 2]] %%\n"
+        + "```md\n[[Session 3]]\n```\n~~~\n[[Session 4]]\n~~~\n"
+        + "[external](https://example.org/" + project + ")\n",
+        encoding="utf-8",
+    )
+    linked = graph()
+    assert linked["Session 1"]["links"] == sorted([rule, project, before["Reference tool"]["path"]])
+    assert linked["Core standard"]["links"] == []
+
+    # A backlink exists only if the other Markdown file has an actual reference.
+    with (shared / rule).open("a", encoding="utf-8") as file:
+        file.write(f"\n[[{log}]]\n")
+    assert graph()["Core standard"]["links"] == [log]
+    source.write_text(original, encoding="utf-8")
+    assert graph()["Session 1"]["links"] == []
+    source.unlink()
+    assert graph()["Core standard"]["links"] == []
+
+    request_json(app, "POST", "/api/vault/switch", json_body={"mode": "standalone"})
+    local = graph()
+    with (standalone / local["Local Rule"]["path"]).open("a", encoding="utf-8") as file:
+        file.write("\n[[Local Project]] [[Local Project|another]] [[Core standard]]\n")
+    assert graph()["Local Rule"]["links"] == [local["Local Project"]["path"]]
+
+
+def test_ambiguous_short_links_are_not_guessed(dual_vaults: tuple[Path, Path]) -> None:
+    shared, standalone = dual_vaults
+    other = SharedVault(shared, "Codex").save_memory(
+        "Session 2", "Different session.", "episodic", "medium", [], []
+    )
+    source = shared / "Sessions" / "2026-01-01 - Codex - Links.md"
+    source.write_text("[[Session 2]]", encoding="utf-8")
+    app = create_app(shared_path=shared, standalone_path=standalone)
+    for expected in ([], [other.path]):
+        _, data = request_json(app, "GET", "/api/memories", query="include_nodes=1")
+        assert next(n for n in data["nodes"] if n["title"] == "Links")["links"] == expected
+        source.write_text(f"[[{other.path}]]", encoding="utf-8")
 
 
 def test_get_note_save_note_and_traversal(dual_vaults: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch) -> None:
