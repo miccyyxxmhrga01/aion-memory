@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api } from './api/client';
 import { ConnectView } from './components/ConnectView';
 import { CortexHero } from './components/CortexHero';
@@ -13,7 +13,6 @@ import { TopBar } from './components/TopBar';
 import type {
   AppView,
   ContextPackResponse,
-  LobeId,
   McpConfigsResponse,
   MemoryKind,
   MemoryNote,
@@ -34,9 +33,9 @@ export function App() {
   const [mcpConfigs, setMcpConfigs] = useState<McpConfigsResponse | null>(null);
 
   const [activeView, setActiveView] = useState<AppView>('home');
-  const [activeLobe, setActiveLobe] = useState<LobeId>(0);
-  const [paused, setPaused] = useState<boolean>(false);
+  const [paused, setPaused] = useState(() => localStorage.getItem('aion.motion') === 'paused');
   const [switchingVault, setSwitchingVault] = useState<boolean>(false);
+  const workspaceRequest = useRef(0);
   const [copiedPackTop, setCopiedPackTop] = useState<boolean>(false);
 
   // MemoriesView filters
@@ -83,19 +82,22 @@ export function App() {
     [dismissToast],
   );
 
-  const loadWorkspaceData = useCallback(async () => {
+  const loadWorkspaceData = useCallback(async (selected?: VaultStatus) => {
+    const request = ++workspaceRequest.current;
     try {
-      const [statusRes, memoriesRes, overviewsRes] = await Promise.all([
-        api.getStatus(),
+      const [statusRes, memoriesRes] = await Promise.all([
+        selected ?? api.getStatus(),
         api.getMemories({ limit: 80 }),
-        api.getOverviews().catch(() => ({ items: [] as OverviewItem[] })),
       ]);
+      if (request !== workspaceRequest.current) return false;
       setStatus(statusRes);
       setAllMemories(memoriesRes.items);
-      setOverviews(overviewsRes.items);
+      return true;
     } catch (err) {
+      if (request !== workspaceRequest.current) return false;
       const msg = err instanceof Error ? err.message : 'Unable to reach Aion API';
       pushToast(msg, 'error');
+      return false;
     }
   }, [pushToast]);
 
@@ -133,6 +135,47 @@ export function App() {
     void loadWorkspaceData();
   }, [loadWorkspaceData]);
 
+  // External writers (MCP and Obsidian) do not go through the web save handlers.
+  // Check summaries only while a list is visible. Leave drafts and search input alone.
+  useEffect(() => {
+    if (switchingVault || drawerOpen || newModalOpen || paletteOpen ||
+        activeView === 'profile' || activeView === 'connect') return;
+
+    let cancelled = false;
+    let pending = false;
+    let reported = false;
+    const check = async () => {
+      if (document.hidden || pending) return;
+      const request = workspaceRequest.current;
+      pending = true;
+      try {
+        const { items } = await api.getMemories({ limit: 80 });
+        if (cancelled || request !== workspaceRequest.current) return;
+        reported = false;
+        if (!status || JSON.stringify(items) !== JSON.stringify(allMemories)) {
+          await loadWorkspaceData();
+        }
+      } catch {
+        if (!cancelled && !reported && request === workspaceRequest.current) {
+          pushToast('Aion is offline. Retrying the memory refresh.', 'error');
+          reported = true;
+        }
+      } finally {
+        pending = false;
+      }
+    };
+    const timer = window.setInterval(check, 10000);
+    window.addEventListener('focus', check);
+    document.addEventListener('visibilitychange', check);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+      window.removeEventListener('focus', check);
+      document.removeEventListener('visibilitychange', check);
+    };
+  }, [activeView, switchingVault, drawerOpen, newModalOpen, paletteOpen,
+      allMemories, status, loadWorkspaceData, pushToast]);
+
   useEffect(() => {
     if (activeView === 'profile') {
       void loadOverviews();
@@ -143,7 +186,12 @@ export function App() {
 
   // Filtered memories query for MemoriesView
   useEffect(() => {
-    if (activeView !== 'memories') return;
+    if (activeView !== 'memories' || switchingVault) return;
+    if (!memQuery && !memType && !memTag && !memAssistant) {
+      setFilteredMemories(allMemories);
+      setMemLoading(false);
+      return;
+    }
     let cancelled = false;
     setMemLoading(true);
     const timer = window.setTimeout(() => {
@@ -173,11 +221,12 @@ export function App() {
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [activeView, memQuery, memType, memTag, memAssistant, pushToast]);
+  }, [activeView, switchingVault, allMemories, memQuery, memType, memTag, memAssistant, pushToast]);
 
   // Global Ctrl+K / Cmd+K shortcut for instant SearchPalette
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if (document.querySelector('dialog[open]')) return;
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         setPaletteOpen((prev) => !prev);
@@ -186,24 +235,6 @@ export function App() {
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
-
-  // Derived data for Hero & HomeFeed
-  const coreRules = useMemo(() => {
-    return allMemories
-      .filter((m) => m.metadata.type === 'core')
-      .sort((a, b) => {
-        const aHigh = a.metadata.importance === 'high' ? 0 : 1;
-        const bHigh = b.metadata.importance === 'high' ? 0 : 1;
-        if (aHigh !== bHigh) return aHigh - bHigh;
-        return (b.mtime || 0) - (a.mtime || 0);
-      });
-  }, [allMemories]);
-
-  const entityNotes = useMemo(() => {
-    return allMemories
-      .filter((m) => m.metadata.type === 'entity')
-      .sort((a, b) => (b.mtime || 0) - (a.mtime || 0));
-  }, [allMemories]);
 
   const allTags = useMemo(() => {
     const set = new Set<string>();
@@ -223,27 +254,27 @@ export function App() {
 
   // Handlers
   const handleSwitchVault = async (mode: VaultMode) => {
+    if (switchingVault || savingNote || savingOverview) return;
+    ++workspaceRequest.current;
     setSwitchingVault(true);
     try {
-      const [updatedStatus, memoriesRes, overviewsRes] = await Promise.all([
-        api.switchVault(mode),
-        api.getMemories({ limit: 80 }),
-        api.getOverviews().catch(() => ({ items: [] as OverviewItem[] })),
-      ]);
+      // The server switches its active vault. Wait for confirmation before reading any rows.
+      const updatedStatus = await api.switchVault(mode);
       setStatus(updatedStatus);
-      setAllMemories(memoriesRes.items);
-      setOverviews(overviewsRes.items);
+      setActiveNote(null);
+      setAllMemories([]);
+      setFilteredMemories([]);
+      setOverviews([]);
+      setContextPack(null);
+      setMcpConfigs(null);
+      setCopiedPackTop(false);
+      setMemQuery('');
+      setMemType('');
+      setMemTag('');
+      setMemAssistant('');
+      if (!await loadWorkspaceData(updatedStatus)) return;
       if (activeView === 'connect') await loadConnectData();
-      if (activeView === 'memories') {
-        const filtered = await api.getMemories({
-          q: memQuery,
-          type: memType,
-          tag: memTag,
-          assistant: memAssistant,
-          limit: 80,
-        });
-        setFilteredMemories(filtered.items);
-      }
+      if (activeView === 'profile') await loadOverviews();
       pushToast(
         `Switched to ${mode === 'shared' ? 'Shared AI Memory' : 'Starter Vault'}`,
         'success',
@@ -257,6 +288,7 @@ export function App() {
   };
 
   const handleOpenNote = async (path: string) => {
+    setActiveNote(null);
     setDrawerOpen(true);
     setNoteLoading(true);
     try {
@@ -277,16 +309,6 @@ export function App() {
       const updated = await api.saveMemory(payload);
       setActiveNote(updated);
       await loadWorkspaceData();
-      if (activeView === 'memories') {
-        const res = await api.getMemories({
-          q: memQuery,
-          type: memType,
-          tag: memTag,
-          assistant: memAssistant,
-          limit: 80,
-        });
-        setFilteredMemories(res.items);
-      }
       pushToast('Memory updated', 'success');
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Failed to save memory';
@@ -303,16 +325,6 @@ export function App() {
       setNewModalOpen(false);
       setNewModalDefaultProject('');
       await loadWorkspaceData();
-      if (activeView === 'memories') {
-        const res = await api.getMemories({
-          q: memQuery,
-          type: memType,
-          tag: memTag,
-          assistant: memAssistant,
-          limit: 80,
-        });
-        setFilteredMemories(res.items);
-      }
       pushToast(`Saved "${created.display_title || created.title}"`, 'success');
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Failed to create memory';
@@ -352,7 +364,7 @@ export function App() {
 
   const handleCopyContextPackTop = async () => {
     try {
-      const pack = contextPack ?? (await api.getContextPack());
+      const pack = await api.getContextPack();
       setContextPack(pack);
       await copyToClipboard(pack.markdown, 'Context Pack');
       setCopiedPackTop(true);
@@ -363,11 +375,11 @@ export function App() {
     }
   };
 
-  const navigateMemoriesWithFilter = (opts: { type?: MemoryKind | ''; tag?: string }) => {
+  const navigateMemoriesWithFilter = (opts: { type?: MemoryKind; tag?: string; assistant?: string }) => {
     setMemQuery('');
     setMemType(opts.type ?? '');
     setMemTag(opts.tag ?? '');
-    setMemAssistant('');
+    setMemAssistant(opts.assistant ?? '');
     setActiveView('memories');
   };
 
@@ -376,9 +388,13 @@ export function App() {
       <TopBar
         status={status}
         activeView={activeView}
-        paused={paused}
         switchingVault={switchingVault}
         copiedPack={copiedPackTop}
+        paused={paused}
+        onToggleMotion={() => {
+          localStorage.setItem('aion.motion', paused ? 'live' : 'paused');
+          setPaused(!paused);
+        }}
         onSelectView={setActiveView}
         onSwitchVault={handleSwitchVault}
         onOpenSearch={() => setPaletteOpen(true)}
@@ -387,7 +403,6 @@ export function App() {
           setNewModalOpen(true);
         }}
         onCopyContextPack={handleCopyContextPackTop}
-        onToggleMotion={() => setPaused((p) => !p)}
       />
 
       <main className="app-main">
@@ -395,18 +410,8 @@ export function App() {
           <CortexHero
             status={status}
             allMemories={allMemories}
-            coreRules={coreRules}
-            entityNotes={entityNotes}
-            overviews={overviews}
-            activeLobe={activeLobe}
             paused={paused}
-            onHoverLobe={setActiveLobe}
-            onOpenNote={handleOpenNote}
-            onSwitchToShared={() => handleSwitchVault('shared')}
-            onNavigateCore={() => navigateMemoriesWithFilter({ type: 'core' })}
-            onNavigateRecent={() => navigateMemoriesWithFilter({})}
-            onNavigateProjects={() => setActiveView('projects')}
-            onNavigateProfile={() => setActiveView('profile')}
+            onBrowse={navigateMemoriesWithFilter}
           />
         )}
 

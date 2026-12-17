@@ -21,6 +21,7 @@ export function ConnectView({
   onCopyText,
 }: ConnectViewProps) {
   const [activeClient, setActiveClient] = useState<string>('Claude');
+  const [section, setSection] = useState<'pack' | 'config'>('pack');
   const [copiedPack, setCopiedPack] = useState(false);
   const [copiedMcp, setCopiedMcp] = useState(false);
 
@@ -90,13 +91,19 @@ export function ConnectView({
         </button>
       </div>
 
-      <div className="connect-grid">
+      <div className="connect-switch filter-pill-group" role="group" aria-label="Connection options">
+        <button type="button" aria-pressed={section === 'pack'} className={`filter-pill ${section === 'pack' ? 'active' : ''}`}
+          onClick={() => setSection('pack')}>Context pack</button>
+        <button type="button" aria-pressed={section === 'config'} className={`filter-pill ${section === 'config' ? 'active' : ''}`}
+          onClick={() => setSection('config')}>MCP configs</button>
+      </div>
+      <div className="connect-grid" data-section={section}>
         {/* Context Pack Panel */}
-        <div className="panel">
+        <div className="panel pack-panel">
           <div className="panel-header">
             <div className="panel-title-wrap">
               <Sparkles size={16} color="#67eef5" />
-              <h2 className="panel-title">Live Context Pack</h2>
+              <h2 className="panel-title">Context pack</h2>
             </div>
             <button
               type="button"
@@ -135,11 +142,11 @@ export function ConnectView({
         </div>
 
         {/* MCP Configs Panel */}
-        <div className="panel">
+        <div className="panel config-panel">
           <div className="panel-header">
             <div className="panel-title-wrap">
               <Terminal size={16} color="#c792ff" />
-              <h2 className="panel-title">MCP Client Configs</h2>
+              <h2 className="panel-title">MCP configs</h2>
             </div>
             <button
               type="button"

@@ -4,8 +4,6 @@ export type MemoryKind = 'core' | 'entity' | 'episodic';
 
 export type Importance = 'high' | 'medium' | 'low';
 
-export type LobeId = 0 | 1 | 2 | 3 | 4;
-
 export type AppView = 'home' | 'memories' | 'profile' | 'projects' | 'connect';
 
 export interface VaultCounts {
@@ -45,7 +43,7 @@ export interface MemorySummaryItem {
   project: string | null;
   score: number | null;
   snippet: string;
-  mtime: number;
+  mtime: string;
 }
 
 export interface MemoryNote {

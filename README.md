@@ -1,17 +1,19 @@
 # Aion Memory
 
-A local-first Markdown memory hub for **Claude, ChatGPT, Codex, Antigravity, and Gemini**, combining an interactive **3D Graph Neural Network Web UI**, a **local stdio MCP server**, and an optional **Obsidian vault + `aion-shared` plugin**.
+A local-first Markdown memory hub for **Claude, ChatGPT, Codex, Antigravity, and Gemini**, combining an interactive **3D dashboard**, a **local stdio MCP server**, and an optional **Obsidian vault + `aion-shared` plugin**.
 
 All components read and write plain UTF-8 Markdown files directly — no separate database, no remote vector store, and no external sync lock-in.
 
 ## Key Features
 
-- **3D Neural Connectome Web UI (`web/` + `server/src/aion_memory/web.py`)**
-  - Interactive **Three.js 3D GNN Connectome Brain** with glowing star-flare hub nodes, 3D graph edges, travelling synaptic photons, radial message-passing wave cascades, and 360° drag orbit.
-  - Non-scrolling smoked-glass side tables (**Core**, **Recent**, **Projects**, **Profile**) flanked strictly left and right of the 3D brain.
+- **Memory dashboard (`web/` + `server/src/aion_memory/web.py`)**
+  - **Home** shows a [3D brain](web/tools/README.md) with pulsing fibers and a rotating, label-free HUD. Hover or tap to light up nearby connections. Drag to rotate and tilt, then double-click to reset. With keyboard focus on the brain, use the arrows and Home. The neural signals and rings are decorative. Settings can pause them. Reduced motion stops the automatic animation. Browsers without WebGL use the [local portrait](vault/00_System/Aion%20cortex.png).
+  - Browse notes through **Memories** and **Projects**. Their page controls adapt to the window size. **Profile** opens the shared overviews. **Connect** contains the context pack and MCP configurations.
+  - The chart below the brain shows vault totals. Select a memory type or assistant to filter Memories. **Memory activity** groups the latest 80 notes by their most recent file edit time. Each note counts once. The assistant breakdown uses the same sample and shows the three most frequent named authors. On narrow or short screens, open **Memory activity** below the brain.
   - Slide-over Markdown note reader and editor with atomic locked writes.
   - **1-Click Context Pack** generator compiling your profile, rules, high-priority core memories, active projects, and recent sessions into a prompt ready to paste into web AIs (ChatGPT, Gemini, Claude).
-  - Live switching between a shared `AI Memory` folder and the included standalone starter `vault/`.
+  - Open **Settings** using the gear in the header. Select **Shared** to see the assistants’ Markdown notes or **Starter** for the bundled examples. Switching clears filters from the previous vault. The selection applies to all tabs on this local server.
+  - Home, Memories and Projects check for changes every 10 seconds while visible and when the window regains focus. Updates pause while a note, the new memory form or the search palette is open.
 - **Local stdio MCP Bridge (`server/src/aion_memory/`)**
   - Exposes four MCP tools (`save_memory`, `search_memories`, `read_memory`, `list_recent_memories`) over stdio for desktop and CLI AI clients.
   - Supports both standalone mode (`01_Core_Memory/`, `02_Episodic_Logs/`, `03_Entities/`) and shared multi-assistant `AI Memory` mode (`Memories/`, `Sessions/`, `Memory Index.md`).

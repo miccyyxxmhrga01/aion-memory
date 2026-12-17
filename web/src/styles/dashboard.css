@@ -1,0 +1,338 @@
+/* Aion navigation */
+.topbar-wrap {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  background: rgb(5 8 15 / 90%);
+  border-bottom: 1px solid rgb(176 203 240 / 12%);
+  backdrop-filter: blur(20px);
+}
+
+.topbar {
+  min-height: 62px;
+  padding: 0 clamp(22px, 3.4vw, 64px);
+  max-width: 1800px;
+  margin: auto;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 14px;
+}
+
+.topbar-brand-group, .brand-btn, .vault-switch, .nav-tabs, .topbar-actions,
+.bar-new, .bar-icon {
+  display: flex;
+  align-items: center;
+}
+
+.topbar-brand-group { gap: clamp(14px, 1.7vw, 30px); }
+.brand-btn { gap: 9px; }
+.brand-symbol { filter: drop-shadow(0 0 7px #7ccdff30); }
+.brand-title {
+  padding-right: 2px;
+  font: 600 24px/1 var(--font-display);
+  letter-spacing: -.05em;
+}
+
+.vault-switch {
+  padding: 3px;
+  gap: 2px;
+  background: rgb(171 195 243 / 4%);
+  border: 1px solid var(--border);
+  border-radius: 21px;
+}
+
+.vault-switch button {
+  padding: 0 10px;
+  height: 25px;
+  border-radius: 15px;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: #9caac2;
+}
+
+.vault-switch button[aria-pressed='true'] {
+  color: #9ff6f6;
+  background: #6ce8ef1a;
+  box-shadow: inset 0 0 0 1px #7ceff521;
+}
+
+.vault-switch button[aria-pressed='true']::before {
+  content: '';
+  display: inline-block;
+  margin-right: 6px;
+  width: 5px;
+  height: 5px;
+  vertical-align: 2px;
+  background: var(--cyan);
+  box-shadow: 0 0 7px #68ffffa6;
+  border-radius: 50%;
+}
+
+.nav-tabs {
+  align-self: stretch;
+  gap: clamp(17px, 2.4vw, 40px);
+  justify-content: center;
+}
+
+.nav-tab {
+  position: relative;
+  height: 100%;
+  color: #a5b3cc;
+  font-weight: 500;
+  font-size: 13px;
+  transition: color 150ms ease;
+}
+
+.nav-tab[aria-current] { color: #b4faff; }
+.nav-tab[aria-current]::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 -1px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--cyan);
+  box-shadow: 0 0 14px #67eef599;
+}
+
+.topbar-actions { justify-content: flex-end; gap: 4px; }
+.bar-icon {
+  width: 34px;
+  height: 34px;
+  justify-content: center;
+  border-radius: 9px;
+  color: #c6d6e9;
+}
+
+.bar-new {
+  justify-content: center;
+  margin-left: 10px;
+  padding: 0 14px;
+  height: 35px;
+  gap: 6px;
+  background: linear-gradient(110deg, #adfbf5, #7ae0ee);
+  color: #06222e;
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: -.01em;
+  border-radius: 8px;
+  box-shadow: inset 0 1px 0 #ffffff90, 0 3px 16px #89f0ff12;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .nav-tab:hover, .vault-switch button:hover { color: white; }
+  .bar-icon:hover { background: #b5d9ff14; color: white; }
+  .bar-new:hover { background: #bcfafd; }
+}
+
+@media (max-width: 1020px) {
+  .topbar {
+    min-height: 58px;
+    padding: 0 16px;
+    grid-template-columns: auto 1fr auto;
+    gap: 10px;
+  }
+  .brand-btn { gap: 6px; }
+  .brand-symbol { width: 31px; height: 31px; }
+  .brand-title { font-size: 21px; }
+  .topbar-brand-group { gap: 12px; }
+  .nav-tabs { gap: 1.85vw; }
+  .nav-tab { font-size: 12px; }
+  .bar-new { padding-inline: 10px; margin-left: 4px; height: 32px; }
+  .vault-switch button { padding-inline: 7px; font-size: 11px; }
+  .wide-label { display: none; }
+}
+
+@media (max-width: 719px) {
+  .topbar {
+    grid-template-columns: auto auto;
+    gap: 2px 6px;
+    padding: 9px 14px 0;
+  }
+  .nav-tabs {
+    grid-row: 2;
+    grid-column: 1 / -1;
+    height: 39px;
+    justify-content: space-between;
+    gap: 6px;
+  }
+  .topbar-brand-group { gap: 9px; }
+  .topbar-actions { gap: 0; }
+  .bar-icon { width: 31px; }
+}
+
+@media (max-width: 390px) {
+  .topbar { padding-inline: 10px; }
+  .bar-new { padding: 0; width: 31px; }
+  .bar-new span { display: none; }
+  .vault-switch button { padding-inline: 6px; }
+  .brand-title { font-size: 19px; }
+}
+
+@media (max-width: 340px) {
+  .brand-title { display: none; }
+}
+
+/* A single uncluttered instrument between navigation and activity. */
+.app-shell[data-view='home'] {
+  height: 100dvh;
+  min-height: 340px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: #030811;
+}
+
+.app-shell[data-view='home'] .app-main {
+  max-width: 1920px;
+  padding: 0;
+}
+
+.cortex-stage {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+
+.cortex-map {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  display: grid;
+  place-items: center;
+  container-type: size;
+  overflow: clip;
+  isolation: isolate;
+  background:
+    radial-gradient(ellipse 40% 56% at 42% 45%, #05529b40, transparent 97%),
+    radial-gradient(ellipse 35% 66% at 65% 66%, #2c208b2b, transparent 94%),
+    radial-gradient(ellipse 68% 49% at 50% 54%, #103a6a30, transparent 97%);
+}
+
+.neural-field {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  opacity: .64;
+  mask-image: radial-gradient(ellipse at 50% 50%, #0006 10%, black 42%, #0007 82%, transparent);
+}
+
+.cortex-art {
+  position: relative;
+  width: min(99cqw, 98cqh, 1120px);
+  aspect-ratio: 1;
+  isolation: isolate;
+  border-radius: 50%;
+  background: radial-gradient(circle at center, #060c23ab 15%, #0614346b 55%, #1e89ff0f 64%, transparent 71%);
+}
+
+.cortex-canvas, .cortex-portrait, .orbit-hud, .network-loading {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  user-select: none;
+  pointer-events: none;
+}
+.cortex-portrait {
+  mix-blend-mode: screen;
+  mask-image: radial-gradient(ellipse 48% 50% at 50% 47%, black 67%, transparent);
+}
+
+.network-loading {
+  background: center / 12% no-repeat url('../assets/aion.svg');
+  opacity: .65;
+}
+
+.cortex-canvas {
+  cursor: grab;
+  pointer-events: auto;
+  touch-action: none;
+  border-radius: 50%;
+}
+.cortex-canvas:active { cursor: grabbing; }
+
+.orbit-hud {
+  overflow: visible;
+  color: #53c9ff;
+  opacity: .86;
+  transition: opacity 180ms ease;
+}
+
+.hud-wings { opacity: .66; }
+.hud-beacon { filter: drop-shadow(0 0 6px #68efff); }
+.hud-hot {
+  color: #ffac61;
+  stroke: currentColor;
+  fill: currentColor;
+  filter: drop-shadow(0 0 5px #fd771b);
+}
+path.hud-hot { fill: none; }
+.hud-tracker {
+  transform-origin: 0 0;
+  opacity: 0;
+  transition: transform 150ms var(--ease-out), opacity 160ms ease;
+}
+
+.cortex-art:active .hud-tracker { opacity: 1; }
+.cortex-art:active .orbit-hud, .cortex-art:focus-within .orbit-hud { opacity: 1; }
+/* The SVG viewBox runs from -500 to +500. Its rotation axis is the origin. */
+.hud-rings, .hud-sweep, .hud-wave { transform-origin: 0 0; }
+
+@media (hover: hover) and (pointer: fine) {
+  .cortex-art:hover .orbit-hud, .cortex-art:hover .hud-tracker { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .neural-field { animation: field-breathe 9s ease-in-out infinite alternate; }
+  .hud-rings { animation: hud-orbit 68s linear infinite; }
+  .hud-sweep { animation: hud-orbit 36s linear infinite reverse; }
+  .hud-wave { animation: hud-echo 2.8s ease-in-out infinite alternate; }
+  [data-motion='paused'] :is(.neural-field, .hud-rings, .hud-sweep, .hud-wave) {
+    animation-play-state: paused;
+  }
+  .brand-symbol, .bar-icon svg, .bar-new svg, .nav-tab::after {
+    transition: transform 180ms var(--ease-out);
+  }
+}
+
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .brand-btn:hover .brand-symbol { transform: scale(1.09); }
+  .topbar .bar-icon:hover svg { transform: translateY(-1px) scale(1.07); }
+  .topbar [aria-label="Settings"]:hover svg { transform: rotate(32deg); }
+  .bar-new:hover svg { transform: rotate(90deg); }
+  .nav-tab[aria-current]:hover::after { transform: scaleX(.79); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hud-tracker { display: none; }
+}
+
+[data-motion='paused'] .hud-tracker { display: none; }
+
+@keyframes hud-orbit { to { transform: rotate(360deg); } }
+@keyframes hud-echo {
+  0% { opacity: .34; transform: scaleY(.51); }
+  54% { opacity: .86; transform: scaleY(1.05); }
+  72% { opacity: .51; transform: scaleY(.7); }
+  100% { opacity: .68; transform: scaleY(.89); }
+}
+@keyframes field-breathe {
+  from { opacity: .58; transform: scale(1.008); }
+  to { opacity: .85; transform: scale(1.047); }
+}
+
+@media (max-width: 719px) {
+  .hud-wings { display: none; }
+  .cortex-map {
+    background: radial-gradient(ellipse 75% 45% at 48% 49%, #10378077, transparent);
+  }
+}
+
+@media (max-width: 359px) {
+  .topbar-brand-group .vault-name { display: none; }
+}

@@ -113,6 +113,13 @@ export function ProfileView({
         </div>
       ) : (
         <div className="profile-layout">
+          <select className="select compact-select" aria-label="Overview file" value={selectedName}
+            onChange={(event) => {
+              const file = ordered.find((doc) => doc.name === event.target.value);
+              if (file) handleSelect(file);
+            }}>
+            {ordered.map((item) => <option key={item.name} value={item.name}>{item.title || item.name}</option>)}
+          </select>
           <aside className="overview-sidebar" aria-label="Overview files">
             {ordered.map((item) => {
               const active = item.name === selectedName;
@@ -143,7 +150,7 @@ export function ProfileView({
           <div className="editor-shell">
             <div className="editor-toolbar">
               <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                <span style={{ fontFamily: 'var(--font-mono)', fontSize: 12.5, color: 'var(--text)' }}>
+                <span className="editor-filename">
                   {activeDoc?.name}
                 </span>
                 {isDirty && (
@@ -196,7 +203,7 @@ export function ProfileView({
               ) : (
                 <textarea
                   className="textarea"
-                  style={{ minHeight: 460 }}
+                  aria-label={activeDoc?.name || 'Overview document'}
                   value={draft}
                   onChange={(e) => setDraft(e.target.value)}
                   spellCheck={false}

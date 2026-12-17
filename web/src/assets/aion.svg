@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40" viewBox="0 0 40 40" fill="none">
+  <defs>
+    <linearGradient id="axon" x1="4" y1="8" x2="36" y2="32" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#51e8ff"/><stop offset=".52" stop-color="#73a2ff"/><stop offset="1" stop-color="#c280ff"/>
+    </linearGradient>
+  </defs>
+  <g stroke="url(#axon)" stroke-linecap="round" stroke-linejoin="round">
+    <path stroke-width="2.75" d="M18.15 9V5.5C15.4 2.6 9 4 8.4 10a7.2 7.2 0 0 0-4.1 10.7C.5 26.3 5.4 32.6 10 32l9.95-19.75L30 32c4.6.6 9.5-5.7 5.7-11.3A7.2 7.2 0 0 0 31.6 10C31 4 24.6 2.6 21.85 5.5V9"/>
+    <path stroke-width="2.45" d="M4.3 20.7l4.65-2.8m26.75 2.8-4.65-2.8M14.8 34.25l5.2-5.8 5.2 5.8"/>
+  </g>
+  <circle cx="9.8" cy="17.6" r="2.35" fill="#55e3ff"/>
+  <circle cx="30.2" cy="17.6" r="2.35" fill="#dda1ff"/>
+  <circle cx="20" cy="24.5" r="3.2" fill="#ffae69"/>
+</svg>

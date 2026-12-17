@@ -2,6 +2,7 @@ import { Eye, Pencil, Save, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { Importance, MemoryNote, SaveMemoryPayload } from '../types';
 import { renderMarkdownHtml } from '../utils/markdown';
+import { usePanelFocus } from './usePanelFocus';
 
 interface NoteDrawerProps {
   open: boolean;
@@ -24,6 +25,7 @@ export function NoteDrawer({
   onSaveMemory,
   onSaveOverview,
 }: NoteDrawerProps) {
+  const drawer = usePanelFocus<HTMLElement>(open);
   const [editing, setEditing] = useState(false);
   const [content, setContent] = useState('');
   const [importance, setImportance] = useState<Importance>('medium');
@@ -91,10 +93,11 @@ export function NoteDrawer({
         aria-hidden={!open}
       />
       <aside
+        ref={drawer}
+        tabIndex={-1}
         className={`drawer-panel ${open ? 'open' : ''}`}
         role="dialog"
         aria-modal="true"
-        aria-hidden={!open}
         aria-label={open && note ? note.display_title || note.title : 'Memory Note'}
       >
         <div className="drawer-head">

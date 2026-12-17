@@ -15,5 +15,11 @@ export default defineConfig({
   build: {
     outDir: 'dist',
     emptyOutDir: true,
+    rollupOptions: {
+      output: {
+        // Keep the Three.js runtime cached across changes to the sculpture.
+        manualChunks: { three: ['three'] },
+      },
+    },
   },
 });

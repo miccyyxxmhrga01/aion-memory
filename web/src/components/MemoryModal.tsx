@@ -1,6 +1,7 @@
 import { Plus, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { Importance, MemoryKind, SaveMemoryPayload } from '../types';
+import { usePanelFocus } from './usePanelFocus';
 
 interface MemoryModalProps {
   open: boolean;
@@ -19,6 +20,7 @@ export function MemoryModal({
   onClose,
   onSubmit,
 }: MemoryModalProps) {
+  const modal = usePanelFocus<HTMLDivElement>(open);
   const [title, setTitle] = useState('');
   const [type, setType] = useState<MemoryKind>('core');
   const [importance, setImportance] = useState<Importance>('medium');
@@ -75,7 +77,7 @@ export function MemoryModal({
         onClick={onClose}
         aria-hidden={!open}
       />
-      <div className="modal-container" aria-hidden={!open}>
+      <div className="modal-container" ref={modal} tabIndex={-1}>
         <div
           className={`modal-card ${open ? 'open' : ''}`}
           role="dialog"
