@@ -15,6 +15,7 @@ import type {
   ContextPackResponse,
   McpConfigsResponse,
   MemoryKind,
+  MemoryNode,
   MemoryNote,
   MemorySummaryItem,
   OverviewItem,
@@ -27,6 +28,7 @@ import type {
 export function App() {
   const [status, setStatus] = useState<VaultStatus | null>(null);
   const [allMemories, setAllMemories] = useState<MemorySummaryItem[]>([]);
+  const [nodes, setNodes] = useState<MemoryNode[]>([]);
   const [filteredMemories, setFilteredMemories] = useState<MemorySummaryItem[]>([]);
   const [overviews, setOverviews] = useState<OverviewItem[]>([]);
   const [contextPack, setContextPack] = useState<ContextPackResponse | null>(null);
@@ -52,6 +54,7 @@ export function App() {
 
   // NoteDrawer state
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const noteRequest = useRef(0);
   const [activeNote, setActiveNote] = useState<MemoryNote | null>(null);
   const [noteLoading, setNoteLoading] = useState(false);
   const [savingNote, setSavingNote] = useState(false);
@@ -87,11 +90,12 @@ export function App() {
     try {
       const [statusRes, memoriesRes] = await Promise.all([
         selected ?? api.getStatus(),
-        api.getMemories({ limit: 80 }),
+        api.getWorkspaceMemories(),
       ]);
       if (request !== workspaceRequest.current) return false;
       setStatus(statusRes);
       setAllMemories(memoriesRes.items);
+      setNodes(memoriesRes.nodes);
       return true;
     } catch (err) {
       if (request !== workspaceRequest.current) return false;
@@ -149,10 +153,11 @@ export function App() {
       const request = workspaceRequest.current;
       pending = true;
       try {
-        const { items } = await api.getMemories({ limit: 80 });
+        const latest = await api.getWorkspaceMemories();
         if (cancelled || request !== workspaceRequest.current) return;
         reported = false;
-        if (!status || JSON.stringify(items) !== JSON.stringify(allMemories)) {
+        if (!status || JSON.stringify(latest.items) !== JSON.stringify(allMemories) ||
+            JSON.stringify(latest.nodes) !== JSON.stringify(nodes)) {
           await loadWorkspaceData();
         }
       } catch {
@@ -174,7 +179,7 @@ export function App() {
       document.removeEventListener('visibilitychange', check);
     };
   }, [activeView, switchingVault, drawerOpen, newModalOpen, paletteOpen,
-      allMemories, status, loadWorkspaceData, pushToast]);
+      allMemories, nodes, status, loadWorkspaceData, pushToast]);
 
   useEffect(() => {
     if (activeView === 'profile') {
@@ -260,9 +265,12 @@ export function App() {
     try {
       // The server switches its active vault. Wait for confirmation before reading any rows.
       const updatedStatus = await api.switchVault(mode);
+      ++noteRequest.current;
+      setDrawerOpen(false);
       setStatus(updatedStatus);
       setActiveNote(null);
       setAllMemories([]);
+      setNodes([]);
       setFilteredMemories([]);
       setOverviews([]);
       setContextPack(null);
@@ -288,18 +296,22 @@ export function App() {
   };
 
   const handleOpenNote = async (path: string) => {
+    if (switchingVault) return;
+    const request = ++noteRequest.current;
     setActiveNote(null);
     setDrawerOpen(true);
     setNoteLoading(true);
     try {
       const note = await api.getMemoryNote(path);
+      if (request !== noteRequest.current) return;
       setActiveNote(note);
     } catch (err) {
+      if (request !== noteRequest.current) return;
       const msg = err instanceof Error ? err.message : 'Unable to open memory note';
       pushToast(msg, 'error');
       setDrawerOpen(false);
     } finally {
-      setNoteLoading(false);
+      if (request === noteRequest.current) setNoteLoading(false);
     }
   };
 
@@ -410,7 +422,9 @@ export function App() {
           <CortexHero
             status={status}
             allMemories={allMemories}
-            paused={paused}
+            nodes={nodes}
+            paused={paused || drawerOpen || newModalOpen || paletteOpen}
+            onOpenNote={handleOpenNote}
             onBrowse={navigateMemoriesWithFilter}
           />
         )}
@@ -473,7 +487,10 @@ export function App() {
         loading={noteLoading}
         saving={savingNote}
         assistants={allAssistants}
-        onClose={() => setDrawerOpen(false)}
+        onClose={() => {
+          ++noteRequest.current;
+          setDrawerOpen(false);
+        }}
         onSaveMemory={handleSaveMemoryFromDrawer}
         onSaveOverview={handleSaveOverview}
       />

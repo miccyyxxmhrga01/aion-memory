@@ -229,6 +229,12 @@
   background: radial-gradient(circle at center, #060c23ab 15%, #0614346b 55%, #1e89ff0f 64%, transparent 71%);
 }
 
+.cortex-interaction {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  touch-action: none;
+}
 .cortex-canvas, .cortex-portrait, .orbit-hud, .network-loading {
   position: absolute;
   inset: 0;
@@ -255,6 +261,110 @@
   border-radius: 50%;
 }
 .cortex-canvas:active { cursor: grabbing; }
+
+.memory-layer {
+  position: absolute;
+  inset: 0;
+  container-type: size;
+  pointer-events: none;
+  user-select: none;
+  --point-size: clamp(8px, 1.92cqmin, 13px);
+  --target: clamp(26px, 5cqmin, 38px);
+}
+.memory-layer[data-dense="true"] {
+  --point-size: clamp(5px, 1cqmin, 9px);
+  --target: clamp(14px, 3cqmin, 24px);
+}
+.memory-node {
+  --light: #48dfff;
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: var(--target);
+  height: var(--target);
+  padding: 0;
+  translate: -50% -50%;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  color: var(--light);
+  pointer-events: auto;
+  background:
+    linear-gradient(transparent, #ffffff99, transparent) center / 1px 100% no-repeat,
+    linear-gradient(90deg, transparent, #ffffff99, transparent) center / 100% 1px no-repeat;
+  -webkit-tap-highlight-color: transparent;
+}
+.memory-node::before, .memory-node::after {
+  content: "";
+  position: absolute;
+  border-radius: 50%;
+  pointer-events: none;
+  transition: transform 160ms var(--ease-out), opacity 160ms ease;
+}
+.memory-node::before {
+  width: var(--point-size);
+  aspect-ratio: 1;
+  background: radial-gradient(circle, white 28%, #ffffffdb 38%, currentColor 65%);
+  border: 1px solid #ffffffed;
+  box-shadow: 0 0 4px white, 0 0 9px 2px currentColor, 0 0 22px 5px currentColor;
+}
+.memory-node::after {
+  width: calc(var(--point-size) * 1.85);
+  aspect-ratio: 1;
+  border: 1px solid currentColor;
+  box-shadow: inset 0 0 5px currentColor, 0 0 4px #00063685;
+  opacity: .75;
+}
+.memory-node[data-far]::before { transform: scale(.84); opacity: .9; }
+.memory-node[data-far]::after { opacity: .58; }
+@keyframes memory-pulse {
+  from { scale: .86; }
+  to { scale: 1.15; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .memory-layer[data-paused="false"] .memory-node::after {
+    animation: memory-pulse 1.7s ease-in-out var(--offset, 0s) infinite alternate;
+  }
+}
+.memory-title {
+  position: absolute;
+  width: max-content;
+  max-width: min(280px, 85cqw);
+  left: 50%;
+  bottom: calc(50% + 21px);
+  /* Keep even long titles inside the map when the brain faces sideways. */
+  translate: clamp(calc(10px - 50cqw - var(--dx, 0px)), -50%, calc(50cqw - var(--dx, 0px) - 100% - 10px)) 0;
+  padding: 8px 13px;
+  border: 1px solid color-mix(in srgb, var(--light) 58%, transparent);
+  border-radius: 10px;
+  background: linear-gradient(125deg, #13263bea, #050d20f5);
+  backdrop-filter: blur(14px);
+  box-shadow: 0 5px 24px #00092388, inset 0 1px #ffffff20;
+  color: #f5fbff;
+  font-size: clamp(13px, 2cqmin, 15px);
+  font-weight: 550;
+  line-height: 1.4;
+  letter-spacing: -.01em;
+  text-align: center;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+  visibility: hidden;
+  opacity: 0;
+  transform: translateY(4px);
+  transition: opacity 120ms ease, transform 160ms var(--ease-out);
+}
+.memory-node[data-below] .memory-title { top: calc(50% + 21px); bottom: auto; }
+.cortex-interaction[data-dragging] :is(.memory-node, .cortex-canvas) { cursor: grabbing; }
+.memory-node[data-preview] {
+  z-index: 1000 !important;
+}
+.memory-node[data-preview]::before { transform: scale(1.27); opacity: 1; }
+.memory-node[data-preview]::after { transform: scale(1.42); opacity: 1; border-color: white; }
+.memory-node[data-preview] .memory-title {
+  visibility: visible;
+  opacity: 1;
+  transform: translateY(0);
+}
 
 .orbit-hud {
   overflow: visible;

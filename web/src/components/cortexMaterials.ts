@@ -98,43 +98,25 @@ const sparkVertex = /* glsl */ `
   attribute vec3 tint, direction;
   attribute vec2 spark;
   varying vec3 energy;
-  varying float diameter, phase;
   void main() {
     vec4 mv = modelViewMatrix*vec4(position,1.);
     gl_Position = projectionMatrix*mv;
     float lit = activity(position,gl_Position.xy/gl_Position.w);
     float face = dot(normalize(-mv.xyz),normalize(normalMatrix*direction));
     float visible = .034+.966*smoothstep(-.49,.09,face);
-    diameter = spark.x;
-    phase = spark.y;
-    float flicker = .5+.5*sin(3.6*time+phase*62.);
+    float flicker = .5+.5*sin(3.6*time+spark.y*62.);
     float fire = .65+.26*flicker+.73*lit;
-    if (diameter>22.) fire += .27+.31*pow(flicker,6.);
     energy = tint*fire*visible;
-    gl_PointSize = max(1.,diameter*scale*(.90+.065*flicker+.16*lit)*4.55/(-mv.z));
+    gl_PointSize = max(1.,spark.x*scale*(.90+.065*flicker+.16*lit)*4.55/(-mv.z));
   }
 `;
 const sparkFragment = /* glsl */ `
   varying vec3 energy;
-  varying float diameter, phase;
   void main() {
     vec2 q = gl_PointCoord*2.-1.;
     float r = length(q);
     if(r>1.) discard;
-    float l = exp(-4.9*r*r);
-    if(diameter>5.) l = exp(-28.*r*r)+.35*exp(-3.9*r);
-    if(diameter>22.) {
-      float a = phase*1.65;
-      vec2 u = abs(mat2(cos(a),sin(a),-sin(a),cos(a))*q);
-      float ray = exp(-min(u.x,u.y)*74.)*pow(1.-r,1.85);
-      float halo = .48*exp(-4.6*r)+.46*exp(-37.*r*r);
-      float core = 1.-smoothstep(.093,.16,r);
-      vec3 color = energy*(halo+ray*.82+core*1.38);
-      color += vec3(length(energy)*(.87*exp(-325.*r*r)+.19*exp(-62.*abs(r-.15))));
-      gl_FragColor = vec4(color,0.);
-    } else {
-      gl_FragColor = vec4(energy*l,0.);
-    }
+    gl_FragColor = vec4(energy*exp(-5.4*r*r),0.);
   }
 `;
 
@@ -231,14 +213,15 @@ function network(meshes: BrainMeshes, uniforms: Signals) {
     const node = sample('Cortex',.008+random()*.019);
     if (hubs.some((a) => a.p.distanceToSquared(node.p)<.037)) continue;
     if (node.phase>.76) node.tint = colors[4];
-    point(node, 36+45*Math.pow(random(),1.95));
+    // Keep ambient particles small. Only real notes get luminous markers.
+    point(node, 3+random()*2);
     hubs.push(node);
   }
   const nodes = [...hubs];
   for (let i=0; i<595; i++) {
     const node = sample('Cortex',.01+random()*.037);
     nodes.push(node);
-    point(node, 5+random()*12);
+    point(node, 2+random()*2);
   }
   for (let i=0; i<nodes.length; i++) {
     const a = nodes[i];
@@ -285,14 +268,15 @@ function network(meshes: BrainMeshes, uniforms: Signals) {
   fibers.setAttribute('direction',new THREE.Float32BufferAttribute(directions,3));
   fibers.setAttribute('tint',new THREE.Float32BufferAttribute(shades,3));
   fibers.setAttribute('strand',new THREE.Float32BufferAttribute(strands,3));
-  return [
-    new THREE.LineSegments(fibers, new THREE.ShaderMaterial({
+  return {
+    junctions: nodes.map(({ p }) => p),
+    fibers: new THREE.LineSegments(fibers, new THREE.ShaderMaterial({
       ...additive, vertexShader: fiberVertex, fragmentShader: fiberFragment,
     })),
-    new THREE.Points(stars, new THREE.ShaderMaterial({
+    stars: new THREE.Points(stars, new THREE.ShaderMaterial({
       ...additive, vertexShader: sparkVertex, fragmentShader: sparkFragment,
     })),
-  ];
+  };
 }
 
 export function makeSculpture(meshes: BrainMeshes, uniforms: Signals) {
@@ -304,6 +288,7 @@ export function makeSculpture(meshes: BrainMeshes, uniforms: Signals) {
       vertexShader: surfaceVertex, fragmentShader: surfaceFragment,
     })));
   }
-  group.add(...network(meshes,uniforms));
-  return group;
+  const { junctions, fibers, stars } = network(meshes,uniforms);
+  group.add(fibers, stars);
+  return { group, junctions };
 }

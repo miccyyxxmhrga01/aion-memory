@@ -7,7 +7,8 @@ All components read and write plain UTF-8 Markdown files directly — no separat
 ## Key Features
 
 - **Memory dashboard (`web/` + `server/src/aion_memory/web.py`)**
-  - **Home** shows a [3D brain](web/tools/README.md) with pulsing fibers and a rotating, label-free HUD. Hover or tap to light up nearby connections. Drag to rotate and tilt, then double-click to reset. With keyboard focus on the brain, use the arrows and Home. The neural signals and rings are decorative. Settings can pause them. Reduced motion stops the automatic animation. Browsers without WebGL use the [local portrait](vault/00_System/Aion%20cortex.png).
+  - **Home** shows a [3D brain](web/tools/README.md) with one glowing node for every memory or session in the selected vault. Hover over a node or tab to it to see the title. Click, tap or press Enter to read and edit that note. Escape closes the drawer. The map covers the whole vault, including notes outside the recent activity list.
+  - Drag the brain to rotate and tilt it, then double-click to reset. With keyboard focus on the brain, use the arrow keys and Home. The pulsing fibers and rotating HUD are decorative. Settings can pause them. Reduced motion stops the automatic animation. Browsers without WebGL show the nodes on a [local portrait](vault/00_System/Aion%20cortex.png).
   - Browse notes through **Memories** and **Projects**. Their page controls adapt to the window size. **Profile** opens the shared overviews. **Connect** contains the context pack and MCP configurations.
   - The chart below the brain shows vault totals. Select a memory type or assistant to filter Memories. **Memory activity** groups the latest 80 notes by their most recent file edit time. Each note counts once. The assistant breakdown uses the same sample and shows the three most frequent named authors. On narrow or short screens, open **Memory activity** below the brain.
   - Slide-over Markdown note reader and editor with atomic locked writes.

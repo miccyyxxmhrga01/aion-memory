@@ -675,6 +675,15 @@ def create_app(
                             "mtime": _format_mtime(mtime_ns),
                         }
                     )
+                if params.get("include_nodes") == "1":
+                    # The brain covers the full vault even when the activity feed is capped.
+                    # Edits change recency, but should not rearrange the brain.
+                    candidates.sort(key=lambda row: (row[0].metadata.created, row[0].path))
+                    nodes = [
+                        {"path": note.path, "title": title or note.title}
+                        for note, _, title, *_ in candidates
+                    ]
+                    return JSONResponse({"items": items, "nodes": nodes})
 
             return JSONResponse({"items": items})
         except Exception as exc:

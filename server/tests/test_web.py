@@ -7,7 +7,7 @@ import json
 import os
 from pathlib import Path
 from typing import Any
-from urllib.parse import unquote
+from urllib.parse import unquote, urlencode
 
 import pytest
 from filelock import FileLock, Timeout
@@ -310,6 +310,53 @@ def test_memories_list_search_and_filters(dual_vaults: tuple[Path, Path]) -> Non
     assert status == 400
     status, _ = request_json(app, "GET", "/api/memories", query="limit=201")
     assert status == 400
+
+
+def test_brain_nodes_map_to_current_vault_notes(dual_vaults: tuple[Path, Path]) -> None:
+    shared, standalone = dual_vaults
+    app = create_app(shared_path=shared, standalone_path=standalone)
+
+    def workspace() -> dict[str, Any]:
+        status, data = request_json(app, "GET", "/api/memories", query="limit=2&include_nodes=1")
+        assert status == 200
+        assert len(data["items"]) == 2
+        return data
+
+    nodes = workspace()["nodes"]
+    assert len(nodes) == len({node["path"] for node in nodes}) == 9
+    for node in nodes:
+        assert node["path"].startswith(("Memories/", "Sessions/"))
+        status, note = request_json(
+            app, "GET", "/api/memories/note", query=urlencode({"path": node["path"]})
+        )
+        assert status == 200
+        assert node == {"path": note["path"], "title": note["display_title"]}
+    assert any(node["title"] == "Session 5" for node in nodes)
+
+    # An edit changes recency but not which note each point represents.
+    changed = shared / nodes[0]["path"]
+    os.utime(changed)
+    data = workspace()
+    assert data["items"][0]["path"] == nodes[0]["path"]
+    assert data["nodes"] == nodes
+    changed.unlink()
+    assert workspace()["nodes"] == nodes[1:]
+
+    request_json(app, "POST", "/api/vault/switch", json_body={"mode": "standalone"})
+    assert {n["title"] for n in workspace()["nodes"]} == {"Local Rule", "Local Project", "Local Log"}
+
+
+def test_brain_nodes_exceed_summary_limit(dual_vaults: tuple[Path, Path]) -> None:
+    shared, standalone = dual_vaults
+    for index in range(200):
+        (shared / "Sessions" / f"2026-01-01 - Codex - Test {index}.md").write_text(
+            f"---\ndate: 2026-01-01\nassistant: Codex\n---\n\n# Test {index}\n", encoding="utf-8"
+        )
+    app = create_app(shared_path=shared, standalone_path=standalone)
+    status, data = request_json(app, "GET", "/api/memories", query="limit=80&include_nodes=1")
+    assert status == 200
+    assert len(data["items"]) == 80
+    assert len({n["path"] for n in data["nodes"]}) == 209
 
 
 def test_get_note_save_note_and_traversal(dual_vaults: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch) -> None:

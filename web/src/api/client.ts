@@ -2,6 +2,7 @@ import type {
   ContextPackResponse,
   McpConfigsResponse,
   MemoryKind,
+  MemoryNode,
   MemoryNote,
   MemorySummaryItem,
   OverviewItem,
@@ -63,6 +64,12 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ mode }),
     });
+  },
+
+  getWorkspaceMemories() {
+    return request<{ items: MemorySummaryItem[]; nodes: MemoryNode[] }>(
+      '/api/memories?limit=80&include_nodes=1',
+    );
   },
 
   getMemories(params: MemoryQuery = {}): Promise<{ items: MemorySummaryItem[] }> {
