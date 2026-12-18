@@ -1,10 +1,11 @@
-"""Expose four local tools over MCP stdio. Keep stdout reserved for protocol traffic."""
+"""Expose local tools over MCP stdio. Keep stdout reserved for protocol traffic."""
 
 import os
 import sys
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
+from typing import Literal
 
 from filelock import Timeout
 from mcp import types
@@ -12,6 +13,7 @@ from mcp.server import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from pydantic import ValidationError
 
+from .automatic import Candidate, CaptureResult, capture
 from .notes import Hit, Importance, Kind, MemoryFormatError, Note, Summary
 from .shared import SharedVault
 from .store import Vault
@@ -42,8 +44,20 @@ def build_server(vault: Vault) -> MCPServer:
             " Shared Aion. Read Memory Index.md first. Use short topics for new notes. "
             "Use the returned title to update. Core and entity notes live in Memories/, "
             "episodic notes in Sessions/. Project and author are recorded in the YAML. "
-            "Overview files are read-only through MCP. Only link existing shared notes."
+            "Overview files are read-only through MCP. Only link existing shared notes. "
+            "Before finishing meaningful work, automatically consider the current turn for "
+            "a durable preference, setup, decision, lesson, correction, project or milestone. "
+            "Search first, then call capture_memory for each distinct, confirmed, new fact "
+            "without waiting for a reminder. No casual chat, private material, raw messages, "
+            "speculation or opt-outs. Never bypass a paused, skipped or duplicate result. "
+            "Use save_memory for explicit user requests."
         )
+        if vault.assistant == "Codex":
+            instructions += (
+                " This local host is shared with ChatGPT Desktop. For captures from "
+                "ChatGPT Desktop Work, pass client='ChatGPT' alongside memory. "
+                "Omit client for Codex sessions."
+            )
     server = MCPServer(
         "Aion Memory",
         version="1.0.0",
@@ -51,6 +65,25 @@ def build_server(vault: Vault) -> MCPServer:
         instructions=instructions,
     )
     readonly = types.ToolAnnotations(read_only_hint=True, open_world_hint=False)
+
+    if isinstance(vault, SharedVault):
+        @server.tool(annotations=types.ToolAnnotations(
+            read_only_hint=False, destructive_hint=True, open_world_hint=False
+        ))
+        def capture_memory(
+            memory: Candidate, client: Literal["ChatGPT"] | None = None
+        ) -> CaptureResult:
+            """Smart Auto-Memory. Send one concise confirmed fact from this turn.
+            Use a stable title and project. A milestone requires decision and next_step.
+            For a changed fact, read the managed note first and pass its exact previous_fact.
+            In local ChatGPT Desktop Work pass client='ChatGPT'. Omit it for Codex and other clients.
+            Only created and updated wrote a note. Never retry filtered content via save_memory."""
+            with tool_errors():
+                if client and vault.assistant not in ("ChatGPT", "Codex"):
+                    raise MemoryFormatError("This assistant cannot change its attribution.")
+                if client and vault.assistant == "Codex":
+                    return capture(SharedVault(vault.root, client), memory)
+                return capture(vault, memory)
 
     @server.tool(
         annotations=types.ToolAnnotations(

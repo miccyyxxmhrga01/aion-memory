@@ -1,4 +1,5 @@
 import type {
+  CaptureResult,
   ContextPackResponse,
   McpConfigsResponse,
   MemoryKind,
@@ -66,8 +67,19 @@ export const api = {
     });
   },
 
+  setAutoMemory(enabled: boolean): Promise<VaultStatus> {
+    return request<VaultStatus>('/api/auto-memory', {
+      method: 'PUT',
+      body: JSON.stringify({ enabled }),
+    });
+  },
+
+  captureDesktopFact(body: string): Promise<CaptureResult> {
+    return request<CaptureResult>('/api/desktop/capture', { method: 'POST', body });
+  },
+
   getWorkspaceMemories() {
-    return request<{ items: MemorySummaryItem[]; nodes: MemoryNode[] }>(
+    return request<{ items: MemorySummaryItem[]; nodes: MemoryNode[]; auto_memory: boolean }>(
       '/api/memories?limit=80&include_nodes=1',
     );
   },

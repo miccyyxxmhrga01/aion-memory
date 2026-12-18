@@ -9,6 +9,7 @@ interface TopBarProps {
   copiedPack: boolean;
   paused: boolean;
   onToggleMotion: () => void;
+  onToggleAutoMemory: () => void;
   onSelectView: (view: AppView) => void;
   onSwitchVault: (mode: VaultMode) => void;
   onOpenSearch: () => void;
@@ -28,7 +29,7 @@ const NAV_ITEMS: Array<{ id: AppView; label: string }> = [
 
 export function TopBar({
   status, activeView, switchingVault, copiedPack, paused, onToggleMotion, onSelectView, onSwitchVault,
-  onOpenSearch, onOpenNewMemory, onCopyContextPack,
+  onOpenSearch, onOpenNewMemory, onCopyContextPack, onToggleAutoMemory,
 }: TopBarProps) {
   const settings = useRef<HTMLDialogElement>(null);
   const availableModes = status?.available_modes ?? ['shared', 'standalone'];
@@ -100,6 +101,22 @@ export function TopBar({
           </div>
           <p className="vault-path">{status?.vault_path}</p>
           <p>Switching vaults changes the notes shown in all Aion tabs on this server.</p>
+          {status?.mode === 'shared' && typeof status.auto_memory === 'boolean' && (
+            <>
+              <div className="settings-row">
+                <span>Smart Auto-Memory</span>
+                <button type="button" role="switch" className="motion-switch"
+                  aria-label="Smart Auto-Memory" aria-describedby="auto-memory-help"
+                  aria-checked={status.auto_memory} disabled={switchingVault}
+                  onClick={onToggleAutoMemory} />
+              </div>
+              <p id="auto-memory-help">
+                {status.auto_memory
+                  ? 'Connected assistants can save confirmed preferences, decisions and milestones. Find them under #auto-memory.'
+                  : 'Automatic saves are paused. You can still add memories manually.'}
+              </p>
+            </>
+          )}
           <div className="settings-row">
             <span>Brain animation</span>
             <button type="button" role="switch" aria-checked={!paused} className="motion-switch"

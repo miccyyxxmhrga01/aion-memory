@@ -24,6 +24,7 @@ from starlette.responses import FileResponse, JSONResponse, Response
 from starlette.routing import Mount, Route
 from starlette.staticfiles import StaticFiles
 
+from . import automatic
 from .graph import memory_nodes
 from .notes import HEADER, Importance, Kind, MemoryFormatError, Note, tag_name
 from .shared import ASSISTANTS, OVERVIEWS, PREFIX, SharedVault, _split
@@ -69,6 +70,17 @@ ALLOWED_ORIGINS = [
 class SwitchVaultRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     mode: Mode
+
+
+class AutoMemoryRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    enabled: bool
+
+
+class DesktopFact(automatic.Candidate):
+    """One marked fact deliberately handed to the local app, with no edit authority."""
+
+    aion: Literal["Gemini", "ChatGPT"]
 
 
 class SaveMemoryRequest(BaseModel):
@@ -312,7 +324,7 @@ def _note_payload(note: Note, mode: Mode, vault: Vault) -> dict[str, Any]:
     }
 
 
-def _status_payload(state: VaultState) -> dict[str, Any]:
+def _status_payload(state: VaultState, *, desktop: bool = False) -> dict[str, Any]:
     mode, vault = state.current()
     total = core = entity = episodic = high_priority = active_projects = 0
     for note, _ in vault._scan():
@@ -331,6 +343,8 @@ def _status_payload(state: VaultState) -> dict[str, Any]:
         "mode": mode,
         "vault_path": str(vault.root),
         "available_modes": state.available_modes(),
+        "auto_memory": isinstance(vault, SharedVault) and automatic.enabled(vault),
+        "desktop_capture": desktop and isinstance(vault, SharedVault),
         "assistants": list(ASSISTANTS),
         "counts": {
             "total": total,
@@ -567,6 +581,7 @@ def create_app(
     plugin_data_path: Path = DEFAULT_PLUGIN_DATA,
     artwork_path: Path = DEFAULT_ARTWORK,
     dist_dir: Path = DEFAULT_DIST_DIR,
+    desktop: bool = False,
 ) -> Starlette:
     """Create the configured Starlette ASGI application."""
     state = VaultState.auto_detect(
@@ -578,7 +593,7 @@ def create_app(
 
     async def get_status(request: Request) -> Response:
         try:
-            return JSONResponse(_status_payload(state))
+            return JSONResponse(_status_payload(state, desktop=desktop))
         except Exception as exc:
             return _error_response(exc)
 
@@ -586,7 +601,34 @@ def create_app(
         try:
             body = SwitchVaultRequest.model_validate(await _parse_json(request))
             state.switch(body.mode)
-            return JSONResponse(_status_payload(state))
+            return JSONResponse(_status_payload(state, desktop=desktop))
+        except Exception as exc:
+            return _error_response(exc)
+
+    async def set_auto_memory(request: Request) -> Response:
+        try:
+            body = AutoMemoryRequest.model_validate(await _parse_json(request))
+            _, vault = state.current()
+            if not isinstance(vault, SharedVault):
+                raise MemoryFormatError("Smart Auto-Memory requires a shared vault.")
+            automatic.set_enabled(vault, body.enabled)
+            return JSONResponse(_status_payload(state, desktop=desktop))
+        except Exception as exc:
+            return _error_response(exc)
+
+    async def capture_desktop_fact(request: Request) -> Response:
+        try:
+            _, vault = state.current()
+            if not isinstance(vault, SharedVault):
+                raise MemoryFormatError("Select the shared vault for desktop captures.")
+            raw = await request.body()
+            if len(raw) > 8192:
+                raise MemoryFormatError("Copy just the single Aion fact.")
+            item = DesktopFact.model_validate_json(raw)
+            if item.previous_fact is not None or item.links:
+                raise MemoryFormatError("Desktop facts cannot edit notes or supply links.")
+            writer = SharedVault(vault.root, item.aion)
+            return JSONResponse(automatic.capture(writer, item).model_dump())
         except Exception as exc:
             return _error_response(exc)
 
@@ -685,7 +727,10 @@ def create_app(
                         vault.root.name,
                         OVERVIEWS if mode == "shared" else set(),
                     )
-                    return JSONResponse({"items": items, "nodes": nodes})
+                    return JSONResponse({
+                        "items": items, "nodes": nodes,
+                        "auto_memory": isinstance(vault, SharedVault) and automatic.enabled(vault),
+                    })
 
             return JSONResponse({"items": items})
         except Exception as exc:
@@ -828,6 +873,7 @@ def create_app(
     routes: list[Route | Mount] = [
         Route("/api/status", get_status, methods=["GET"]),
         Route("/api/vault/switch", switch_vault, methods=["POST"]),
+        Route("/api/auto-memory", set_auto_memory, methods=["PUT"]),
         Route("/api/memories", list_memories, methods=["GET"]),
         Route("/api/memories", save_note, methods=["POST"]),
         Route("/api/memories/note", get_note, methods=["GET"]),
@@ -837,6 +883,11 @@ def create_app(
         Route("/api/mcp-configs", get_mcp_configs, methods=["GET"]),
         Route("/api/cortex-artwork", get_cortex_artwork, methods=["GET"]),
     ]
+
+    # Deliberate paste is local to the packaged app. Never mount this route
+    # on the HTTP server used by browsers.
+    if desktop:
+        routes.append(Route("/api/desktop/capture", capture_desktop_fact, methods=["POST"]))
 
     assets_dir = dist_dir / "assets"
     if assets_dir.is_dir():

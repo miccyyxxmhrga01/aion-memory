@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api } from './api/client';
 import { ConnectView } from './components/ConnectView';
 import { CortexHero } from './components/CortexHero';
+import { useDesktopCapture } from './components/desktopCapture';
 import { MemoriesView } from './components/MemoriesView';
 import { MemoryModal } from './components/MemoryModal';
 import { NoteDrawer } from './components/NoteDrawer';
@@ -37,6 +38,7 @@ export function App() {
   const [activeView, setActiveView] = useState<AppView>('home');
   const [paused, setPaused] = useState(() => localStorage.getItem('aion.motion') === 'paused');
   const [switchingVault, setSwitchingVault] = useState<boolean>(false);
+  const [savingAutoMemory, setSavingAutoMemory] = useState(false);
   const workspaceRequest = useRef(0);
   const [copiedPackTop, setCopiedPackTop] = useState<boolean>(false);
 
@@ -105,6 +107,14 @@ export function App() {
     }
   }, [pushToast]);
 
+  useDesktopCapture(
+    status,
+    switchingVault || savingAutoMemory || newModalOpen || drawerOpen || paletteOpen ||
+      (activeView !== 'home' && activeView !== 'connect'),
+    loadWorkspaceData,
+    pushToast,
+  );
+
   const loadOverviews = useCallback(async () => {
     setOverviewsLoading(true);
     try {
@@ -156,7 +166,8 @@ export function App() {
         const latest = await api.getWorkspaceMemories();
         if (cancelled || request !== workspaceRequest.current) return;
         reported = false;
-        if (!status || JSON.stringify(latest.items) !== JSON.stringify(allMemories) ||
+        if (!status || latest.auto_memory !== status.auto_memory ||
+            JSON.stringify(latest.items) !== JSON.stringify(allMemories) ||
             JSON.stringify(latest.nodes) !== JSON.stringify(nodes)) {
           await loadWorkspaceData();
         }
@@ -258,8 +269,24 @@ export function App() {
   }, [status, allMemories]);
 
   // Handlers
+  const handleAutoMemory = async () => {
+    if (savingAutoMemory || switchingVault || status?.mode !== 'shared') return;
+    setSavingAutoMemory(true);
+    ++workspaceRequest.current;
+    try {
+      const next = await api.setAutoMemory(!status.auto_memory);
+      ++workspaceRequest.current;
+      setStatus(next);
+      pushToast(next.auto_memory ? 'Smart Auto-Memory enabled' : 'Smart Auto-Memory paused', 'success');
+    } catch (err) {
+      pushToast(err instanceof Error ? err.message : 'Could not change Smart Auto-Memory', 'error');
+    } finally {
+      setSavingAutoMemory(false);
+    }
+  };
+
   const handleSwitchVault = async (mode: VaultMode) => {
-    if (switchingVault || savingNote || savingOverview) return;
+    if (switchingVault || savingAutoMemory || savingNote || savingOverview) return;
     ++workspaceRequest.current;
     setSwitchingVault(true);
     try {
@@ -400,7 +427,8 @@ export function App() {
       <TopBar
         status={status}
         activeView={activeView}
-        switchingVault={switchingVault}
+        switchingVault={switchingVault || savingAutoMemory}
+        onToggleAutoMemory={handleAutoMemory}
         copiedPack={copiedPackTop}
         paused={paused}
         onToggleMotion={() => {
@@ -472,6 +500,8 @@ export function App() {
 
         {activeView === 'connect' && (
           <ConnectView
+            desktopCapture={!!status?.desktop_capture}
+            enabled={!!status?.auto_memory}
             contextPack={contextPack}
             mcpConfigs={mcpConfigs}
             loading={connectLoading}

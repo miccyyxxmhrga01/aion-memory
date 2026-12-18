@@ -13,6 +13,7 @@ import pytest
 from filelock import FileLock, Timeout
 from starlette.types import ASGIApp, Message, Scope
 
+from aion_memory.automatic import SETTING, Candidate, capture
 from aion_memory.shared import ASSISTANTS, SharedVault
 from aion_memory.store import Vault
 from aion_memory.web import create_app
@@ -192,6 +193,36 @@ def dual_vaults(tmp_path: Path) -> tuple[Path, Path]:
     sv.save_memory("Local Log", "Standalone session decision.", "episodic", "low", ["decision"], [])
 
     return shared, standalone
+
+
+def test_auto_memory_setting_and_live_graph(dual_vaults: tuple[Path, Path]) -> None:
+    shared, starter = dual_vaults
+    app = create_app(shared_path=shared, standalone_path=starter)
+    writer = SharedVault(shared, "Antigravity")
+    event = Candidate(title="Presentation style", project="Aion", category="preference",
+                      fact="Prefer concise summaries with an example.")
+    route = "/api/auto-memory"
+    assert request_json(app, "GET", "/api/status")[1]["auto_memory"] is False
+    assert request_json(app, "PUT", route, json_body={"enabled": "false"})[0] == 400
+    assert request_json(app, "PUT", route, json_body={"enabled": True})[1]["auto_memory"]
+    note = capture(writer, event)
+    assert note.status == "created"
+    graph = request_json(app, "GET", "/api/memories", query="include_nodes=1")[1]
+    assert graph["auto_memory"] is True
+    node = next(n for n in graph["nodes"] if n["path"] == note.path)
+    assert len(node["links"]) == 1 and node["links"][0].endswith("Cortex project.md")
+    assert request_json(app, "PUT", route, json_body={"enabled": False})[0] == 200
+    assert capture(writer, event).status == "paused"
+    request_json(app, "POST", "/api/vault/switch", json_body={"mode": "standalone"})
+    assert request_json(app, "PUT", route, json_body={"enabled": True})[0] == 400
+    assert not (starter / SETTING).exists()
+
+
+def test_desktop_import_is_not_an_http_endpoint(dual_vaults: tuple[Path, Path]) -> None:
+    shared, _ = dual_vaults
+    app = create_app(shared_path=shared)
+    assert not request_json(app, "GET", "/api/status")[1]["desktop_capture"]
+    assert request_raw(app, "POST", "/api/desktop/capture", json_body={})[0] in (404, 405)
 
 
 def test_auto_detect_from_plugin_and_switch(dual_vaults: tuple[Path, Path], tmp_path: Path) -> None:

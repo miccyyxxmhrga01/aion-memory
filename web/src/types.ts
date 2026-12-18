@@ -19,6 +19,8 @@ export interface VaultStatus {
   mode: VaultMode;
   vault_path: string;
   available_modes: VaultMode[];
+  auto_memory: boolean;
+  desktop_capture?: boolean;
   assistants: string[];
   counts: VaultCounts;
   overviews: string[];
@@ -31,6 +33,11 @@ export interface MemoryMetadata {
   updated: string;
   importance: Importance;
   tags: string[];
+}
+
+export interface CaptureResult {
+  status: 'paused' | 'skipped' | 'duplicate' | 'review' | 'created';
+  reason: string | null;
 }
 
 export interface MemoryNode {

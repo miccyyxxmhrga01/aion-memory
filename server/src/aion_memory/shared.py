@@ -69,6 +69,15 @@ class SharedVault(Vault):
         _validate_entry(self.root / "Memory Index.md")
         for name in ("Memories", "Sessions"):
             self._directory(name)
+        self._writer = FileLock(str(self.root / ".aion.lock"), timeout=10)
+
+    def write_lock(self) -> FileLock:
+        """Use one reentrant lock for the duplicate check and the eventual save."""
+        try:
+            _validate_entry(self.root / ".aion.lock")
+        except FileNotFoundError:
+            pass
+        return self._writer
 
     def _directory(self, name: str) -> Path:
         if name not in ("Memories", "Sessions"):
@@ -167,14 +176,11 @@ class SharedVault(Vault):
         tags: list[str],
         links: list[str],
         project: str | None = None,
+        *,
+        expected: str | None = None,
     ) -> Summary:
         folder = self._directory("Sessions" if type == "episodic" else "Memories")
-        lock = self.root / ".aion.lock"
-        try:
-            _validate_entry(lock)
-        except FileNotFoundError:
-            pass
-        with FileLock(str(lock), timeout=10):
+        with self.write_lock():
             now = datetime.now()
             today = now.date()
             exact = [p for p in folder.glob("*.md") if p.stem.casefold() == title.casefold()]
@@ -200,6 +206,13 @@ class SharedVault(Vault):
             path = f"{folder.name}/{stem}.md"
             self._path(path, allow_new=True)
             previous = self.read_memory(path) if matches else None
+            # An automatic creation must never replace an existing note, even
+            # when two distinct inputs become the same Windows-safe filename.
+            if expected is not None and (
+                bool(expected) != (previous is not None)
+                or (previous is not None and previous.markdown != expected)
+            ):
+                raise MemoryFormatError("The target changed. Read the matching note first.")
             if previous and previous.metadata.type != type:
                 raise MemoryFormatError("A different note type already uses that title.")
             prior = _split(previous.markdown)[0] if previous else {}

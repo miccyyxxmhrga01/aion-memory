@@ -18,14 +18,38 @@ All components read and write plain UTF-8 Markdown files directly — no separat
   - Open **Settings** using the gear in the header. Select **Shared** to see the assistants’ Markdown notes or **Starter** for the bundled examples. Switching clears filters from the previous vault. The selection applies to all tabs on this local server.
   - Home, Memories and Projects check for changes every 10 seconds while visible and when the window regains focus. Updates pause while a note, the new memory form or the search palette is open.
 - **Local stdio MCP Bridge (`server/src/aion_memory/`)**
-  - Exposes four MCP tools (`save_memory`, `search_memories`, `read_memory`, `list_recent_memories`) over stdio for desktop and CLI AI clients.
+  - Exposes four basic MCP tools and shared-vault Smart Auto-Memory over stdio for desktop and CLI AI clients.
   - Supports both standalone mode (`01_Core_Memory/`, `02_Episodic_Logs/`, `03_Entities/`) and shared multi-assistant `AI Memory` mode (`Memories/`, `Sessions/`, `Memory Index.md`).
 - **Obsidian Integration (`vault/`)**
   - Styled [Dashboard](vault/00_System/Dashboard.md), [Memory Desktop Canvas](vault/00_System/Memory_Desktop.canvas), [vault guide](vault/00_System/Guide.md), CSS snippet ([aion-desktop.css](vault/.obsidian/snippets/aion-desktop.css)), and bundled [aion-shared](vault/.obsidian/plugins/aion-shared/main.js) community plugin.
 
 ## Quick Start
 
-### Prerequisites
+### Windows desktop app
+
+Run **Aion-Setup.exe** to install Aion for your Windows account. Launch it from the Desktop or Start menu. If prompted, choose the **AI Memory** folder containing `Memory Index.md`, `Memories` and `Sessions`, or select an existing starter vault. Keep your Markdown files in their original location.
+
+The Windows x64 app uses Microsoft Edge WebView2 and .NET Framework 4.8. It includes the dashboard, fonts and a private Python runtime. The app talks to its backend through process pipes. You can close and reopen Aion without opening a terminal, starting the web server or using port 8787. Opening the shortcut again brings the existing window forward.
+
+- The installed app lives in `%LOCALAPPDATA%\Programs\Aion`. Its WebView2 profile and vault selection live separately in `%LOCALAPPDATA%\Aion`.
+- To select another location, close Aion and run `& "$env:LOCALAPPDATA\Programs\Aion\Aion.exe" --choose-vault` in PowerShell. To open a vault once, pass `--vault "C:\Path\To\AI Memory"`. This takes priority over `OBSIDIAN_VAULT_PATH` and the saved selection.
+- For a portable copy, extract **Aion-Windows-x64.zip** into its own folder and run **Aion.exe**. Keep the adjacent files and directories together.
+- To update, close Aion and rerun the installer. To remove the app, close Aion, remove its shortcuts and delete the installed program folder. Check whether your MCP client uses that folder's Python runtime before removing it. Keep the vault itself.
+
+### Build and test the Windows app
+
+From the repository root on Windows, use a 64-bit Python 3.13 environment configured as in step 1 below and Node.js 20 or later. The build fetches the pinned WebView2 SDK, Python embeddable runtime and Python packages. It uses the .NET Framework compiler included with Windows.
+
+```powershell
+.\.venv\Scripts\python.exe .\desktop\build.py
+.\dist\Aion-Setup.exe
+# After installation, test with a disposable vault.
+.\.venv\Scripts\python.exe .\desktop\verify.py
+```
+
+The two release files go in `dist/`. The package includes no user vault or saved vault paths. It is unsigned.
+
+### Prerequisites for running from source
 
 - **Python 3.11+**
 - **Node.js 20+** and **npm** (to build the Web UI)
@@ -100,11 +124,55 @@ Example configuration for Claude Desktop (`%APPDATA%\Claude\claude_desktop_confi
 }
 ```
 
+### Smart Auto-Memory
+
+In a shared vault, turn on **Settings → Smart Auto-Memory**. The switch applies to the shared folder and all its connected assistants. It defaults to off for new vaults. Pausing preserves existing notes and manual saves. The only setting stored in `.aion-auto-memory` is on or off. The desktop window can be closed during capture.
+
+The assistant identifies meaningful information in the current conversation. Aion checks that single proposed fact, adds metadata and links, and verifies the written Markdown. Aion does not monitor other apps, read chat logs or call a separate model. This requires a connected MCP client that follows the capture instruction. Start a fresh conversation or reconnect the local MCP server after updating. A client may ask for permission to use a write tool.
+
+Use the following rule in the assistant's local Aion instructions alongside your existing vault and privacy rules.
+
+> Before finishing substantive work or responding to a confirmed preference, consider the current turn for Smart Auto-Memory. Skip routine chat, guesses, temporary requests, sensitive or private content, raw messages and opt-outs. Start with the shared index and search existing notes by topic. Automatically call `capture_memory` for each new durable fact or a single meaningful milestone. Use a stable topic and one short fact. Include the project when applicable. Read any match before correcting it. Never bypass paused or skipped results. Keep explicit user-requested saves separate.
+
+A typical `capture_memory` call uses one structured argument.
+
+```json
+{
+  "memory": {
+    "category": "preference",
+    "title": "Release notes",
+    "fact": "Use short bullet lists in release notes.",
+    "project": "Atlas"
+  }
+}
+```
+
+- Categories include `preference`, `setup`, `decision`, `lesson`, `correction`, `project` and `milestone`. Projects require a project name. Milestones go in Sessions and require `project`, `decision` and `next_step`. Use `open_questions` if needed. Avoid repeating a milestone as a separate fact.
+- In **Memories**, filter by the `auto-memory` tag. A single matching project entity is linked automatically. Supply exact existing memory or session paths in `links` for other related notes.
+- Only `created` or `updated` indicates a write. Repeated text in the same project returns `duplicate`. A topic conflict or similar wording may return `review`. After reading a matching automatic fact, use the same title, category and project with its exact `previous_fact` to correct it. Manual notes and handoffs are protected from automatic replacement.
+- `paused` and `skipped` never store the candidate. The local checks catch common secrets, contact details, transcript markers and casual phrases. Assistants still need to omit sensitive information and recognize paraphrases.
+
+### Gemini Desktop and ChatGPT Desktop
+
+In the Windows app select **Connect → Assistants**, then choose **Gemini** or **ChatGPT**. The client-specific **Copy instructions** button copies a formatting prompt without any of your notes. **Copy context** is separate and includes vault data.
+
+- **ChatGPT Desktop with local tools.** The [ChatGPT desktop app and Codex share MCP configuration](https://learn.chatgpt.com/docs/extend/mcp) on the same host. Keep the existing Aion server. In a local Work session that can call it, use `capture_memory` with `client: "ChatGPT"` alongside `memory` for attribution. Codex sessions leave `client` out. Restart the connection or start a new local session after updating the server. Tool access varies by mode.
+- **Gemini Desktop and other chats without local MCP.** Paste the instructions into a new chat. When the assistant proposes a fact, review the JSON block and copy it. Press **Ctrl+V** on **Home** or **Connect** in the Aion Windows app to save the fact. The app accepts a single marked block, including a JSON code fence, while the shared vault and Smart Auto-Memory are enabled. Aion never reads desktop chat histories or watches the clipboard. The [Gemini connected app setup](https://support.google.com/gemini/answer/17209137?hl=en) is separate and uses a server URL.
+
+A proposed fact from a desktop conversation looks like this.
+
+```json
+{"aion":"Gemini","category":"decision","project":"Atlas","title":"Time display","fact":"Show launch times in UTC."}
+```
+
+The first field must be `aion`, with value `Gemini` or `ChatGPT`. The label comes from the block. Aion validates the fact, detects duplicates and links a matching project automatically. Desktop paste cannot overwrite a note, supply links, or write to the starter vault. The handoff endpoint exists only inside the packaged desktop worker.
+
 ### MCP Tools
 
 | Tool | Inputs | Purpose |
 | --- | --- | --- |
 | `save_memory` | `title`, `content`, `type`, `importance`, `tags`, `links`, optional `project` | Create or replace a note (`core`, `episodic`, `entity`) |
+| `capture_memory` | `memory` with `title`, `category`, `fact` and optional context, optional `client` for ChatGPT Work | Check and save an assistant-selected fact in a shared vault |
 | `search_memories` | `query`, optional `type` and `tag` | Ranked full-text and metadata search |
 | `read_memory` | `path` | Read metadata, Markdown body, and full note |
 | `list_recent_memories` | Optional `limit` (`1`–`100`) | List newest notes by file modification time |

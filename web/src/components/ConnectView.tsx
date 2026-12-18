@@ -1,9 +1,12 @@
-import { Check, Copy, RefreshCw, Sparkles, Terminal } from 'lucide-react';
+import { Check, Copy, Monitor, RefreshCw, Sparkles, Terminal } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import type { ContextPackResponse, McpConfigsResponse } from '../types';
 import { formatRelativeTime } from '../utils/markdown';
+import { desktopInstructions, isDesktopSource } from './desktopCapture';
 
 interface ConnectViewProps {
+  desktopCapture: boolean;
+  enabled: boolean;
   contextPack: ContextPackResponse | null;
   mcpConfigs: McpConfigsResponse | null;
   loading: boolean;
@@ -14,14 +17,16 @@ interface ConnectViewProps {
 const CLIENT_TABS = ['Claude', 'Codex', 'Antigravity', 'ChatGPT', 'Gemini'] as const;
 
 export function ConnectView({
+  desktopCapture,
+  enabled,
   contextPack,
   mcpConfigs,
   loading,
   onRefresh,
   onCopyText,
 }: ConnectViewProps) {
-  const [activeClient, setActiveClient] = useState<string>('Claude');
-  const [section, setSection] = useState<'pack' | 'config'>('pack');
+  const [activeClient, setActiveClient] = useState<string>(desktopCapture ? 'Gemini' : 'Claude');
+  const [section, setSection] = useState<'pack' | 'config'>(desktopCapture ? 'config' : 'pack');
   const [copiedPack, setCopiedPack] = useState(false);
   const [copiedMcp, setCopiedMcp] = useState(false);
 
@@ -41,6 +46,7 @@ export function ConnectView({
   }, [mcpConfigs]);
 
   const currentTab = clientEntries.includes(activeClient) ? activeClient : clientEntries[0];
+  const instructions = desktopCapture && isDesktopSource(currentTab) ? desktopInstructions(currentTab) : '';
   const currentConfig = mcpConfigs?.configs?.[currentTab] ?? null;
   const formattedConfig =
     currentConfig === null
@@ -71,7 +77,8 @@ export function ConnectView({
   };
 
   const handleCopyMcp = async () => {
-    await onCopyText(formattedConfig, `${currentTab} MCP config`);
+    if (instructions) await onCopyText(instructions, currentTab + ' instructions');
+    else await onCopyText(formattedConfig, `${currentTab} MCP config`);
     setCopiedMcp(true);
     window.setTimeout(() => setCopiedMcp(false), 1800);
   };
@@ -82,7 +89,7 @@ export function ConnectView({
         <div>
           <h1 className="view-title">AI Connect</h1>
           <p className="view-subtitle">
-            Copy a live Context Pack for web chats or grab ready-to-paste MCP client configs.
+            {desktopCapture ? 'Connect your assistants to the shared vault.' : 'Copy context for a chat or configure a local MCP client.'}
           </p>
         </div>
         <button type="button" className="btn" onClick={onRefresh} disabled={loading}>
@@ -95,7 +102,7 @@ export function ConnectView({
         <button type="button" aria-pressed={section === 'pack'} className={`filter-pill ${section === 'pack' ? 'active' : ''}`}
           onClick={() => setSection('pack')}>Context pack</button>
         <button type="button" aria-pressed={section === 'config'} className={`filter-pill ${section === 'config' ? 'active' : ''}`}
-          onClick={() => setSection('config')}>MCP configs</button>
+          onClick={() => setSection('config')}>Assistants</button>
       </div>
       <div className="connect-grid" data-section={section}>
         {/* Context Pack Panel */}
@@ -145,17 +152,17 @@ export function ConnectView({
         <div className="panel config-panel">
           <div className="panel-header">
             <div className="panel-title-wrap">
-              <Terminal size={16} color="#c792ff" />
-              <h2 className="panel-title">MCP configs</h2>
+              {instructions ? <Monitor size={16} color="#67eef5" /> : <Terminal size={16} color="#c792ff" />}
+              <h2 className="panel-title">{instructions ? currentTab + ' Desktop' : 'MCP configs'}</h2>
             </div>
             <button
               type="button"
               className="btn"
-              disabled={!currentConfig}
+              disabled={!instructions && !currentConfig}
               onClick={handleCopyMcp}
             >
               {copiedMcp ? <Check size={14} color="#67eef5" /> : <Copy size={14} />}
-              <span>{copiedMcp ? 'Copied' : 'Copy JSON'}</span>
+              <span>{copiedMcp ? 'Copied' : instructions ? 'Copy instructions' : 'Copy JSON'}</span>
             </button>
           </div>
 
@@ -166,20 +173,51 @@ export function ConnectView({
                   key={client}
                   type="button"
                   className={`filter-pill ${currentTab === client ? 'active' : ''}`}
-                  onClick={() => setActiveClient(client)}
+                  aria-pressed={currentTab === client}
+                  onClick={() => { setCopiedMcp(false); setActiveClient(client); }}
                 >
                   {client}
                 </button>
               ))}
             </div>
 
-            {mcpConfigs && (
+            {instructions && (
+              <div className="desktop-connection">
+                <h3>Smart Auto-Memory <span>{enabled ? 'On' : 'Paused'}</span></h3>
+                {!enabled && <p>Turn on Smart Auto-Memory in Settings to save facts.</p>}
+                {currentTab === 'ChatGPT' ? (
+                  <p>Local Work sessions can save directly through the Aion MCP server. For chats without local tools, use the steps below.</p>
+                ) : (
+                  <p>Gemini can suggest a fact in your chat. You choose which suggestions to save.</p>
+                )}
+                <ol>
+                  <li>Copy the instructions above into a new {currentTab} chat.</li>
+                  <li>When a confirmed fact appears, copy its JSON block.</li>
+                  <li>Press <kbd>Ctrl</kbd> + <kbd>V</kbd> here or on Home to save it.</li>
+                </ol>
+                <p>Aion checks for duplicates and common sensitive details. Review each fact before pasting.</p>
+                <details>
+                  <summary>Instructions preview</summary>
+                  <pre className="code-block">{instructions}</pre>
+                </details>
+                {currentConfig && (
+                  <details>
+                    <summary>Local stdio config for compatible clients</summary>
+                    <button className="btn" type="button" onClick={() => onCopyText(formattedConfig, 'MCP config')}>
+                      <Copy size={13} /> Copy JSON
+                    </button>
+                    <pre className="code-block">{formattedConfig}</pre>
+                  </details>
+                )}
+              </div>
+            )}
+            {!instructions && mcpConfigs && (
               <div style={{ marginBottom: 10, fontFamily: 'var(--font-mono)', fontSize: 11.5, color: 'var(--text-muted)' }}>
                 Vault: {mcpConfigs.vault_path} ({mcpConfigs.mode})
               </div>
             )}
 
-            <pre className="code-block">{formattedConfig}</pre>
+            {!instructions && <pre className="code-block">{formattedConfig}</pre>}
           </div>
         </div>
       </div>
