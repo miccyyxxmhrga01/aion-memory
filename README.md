@@ -152,6 +152,35 @@ A typical `capture_memory` call uses one structured argument.
 - Only `created` or `updated` indicates a write. Repeated text in the same project returns `duplicate`. A topic conflict or similar wording may return `review`. After reading a matching automatic fact, use the same title, category and project with its exact `previous_fact` to correct it. Manual notes and handoffs are protected from automatic replacement.
 - `paused` and `skipped` never store the candidate. The local checks catch common secrets, contact details, transcript markers and casual phrases. Assistants still need to omit sensitive information and recognize paraphrases.
 
+### Automatic output tracking
+
+With Smart Auto-Memory enabled, Codex, Claude Code and Antigravity can report completed work in one searchable session note. Start a fresh session after updating the MCP server. Add this rule alongside the Smart Auto-Memory instructions in each assistant's local rules.
+
+> Automatic output tracking for completed project work. Before the final reply, include the results in one capture_memory milestone without a reminder. Use a short distinct task title, project, fact summarizing the verified output, decision, next_step and any open_questions. Add outputs = {files, artifacts, checks, revision} when available. Use arrays of changed project-relative paths and generated artifact paths with forward slashes (40 total), up to 12 brief check results including failures or tests not run, and a verified 7-12 character Git revision only if it contains this work. Omit absent fields. Never include private material, absolute paths, raw logs, transcripts, credentials or file contents. Respect opt-outs, pause, search, verification and duplicate rules above. If the tool lacks outputs, summarize safe results in the same milestone fact. When resuming, search_memories by project with tag="outputs", read the matching handoff and verify current files before relying on it.
+
+Example argument for `capture_memory`
+
+```json
+{
+  "memory": {
+    "category": "milestone",
+    "project": "Atlas",
+    "title": "Calendar PDF export",
+    "fact": "The calendar now exports a printable weekly schedule.",
+    "decision": "Generate the PDF locally.",
+    "next_step": "Check the printed margins.",
+    "outputs": {
+      "files": ["src/calendar.py", "tests/test_calendar.py"],
+      "artifacts": ["dist/week.pdf"],
+      "checks": ["Export tests passed", "Print preview not tested"],
+      "revision": "abc1234"
+    }
+  }
+}
+```
+
+Search with `search_memories(query="Atlas", tag="outputs")` and pass the matching path to `read_memory`. The note also appears in Aion as a single session. Tracking relies on the assistant calling the tool at completion. Interrupted sessions can miss a handoff. References point to the author's project and may become stale. Aion does not open, upload or copy the referenced files. Other assistants need access to the project to inspect them. Pausing Smart Auto-Memory stops new captures.
+
 ### Gemini Desktop and ChatGPT Desktop
 
 In the Windows app select **Connect → Assistants**, then choose **Gemini** or **ChatGPT**. The client-specific **Copy instructions** button copies a formatting prompt without any of your notes. **Copy context** is separate and includes vault data.

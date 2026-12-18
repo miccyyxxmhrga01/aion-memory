@@ -4,12 +4,13 @@ import asyncio
 import os
 import sys
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import AsyncExitStack
 from pathlib import Path
 
 import pytest
 from mcp import Client, StdioServerParameters
 
-from aion_memory.automatic import SETTING, Candidate, capture, enabled, set_enabled
+from aion_memory.automatic import SETTING, Candidate, Outputs, capture, enabled, set_enabled
 from aion_memory.notes import MemoryFormatError
 from aion_memory.shared import SharedVault, _split
 
@@ -305,3 +306,105 @@ async def desktop_sessions(shared: SharedVault) -> None:
 
 def test_desktop_source_and_deduplication(shared: SharedVault) -> None:
     asyncio.run(desktop_sessions(shared))
+
+
+def output_event(author: str) -> Candidate:
+    return Candidate(
+        title=f"Export from {author}",
+        fact=f"{author} built the calendar export module.",
+        project="Atlas",
+        category="milestone",
+        decision="Use local exports.",
+        next_step="Review exported calendar.",
+        outputs=Outputs(
+            files=["app/calendar.py", "app/calendar.py"],
+            artifacts=[f"build/{author} calendar.pdf"],
+            checks=["Calendar tests passed", "Browser check failed"],
+            revision="abc1234",
+        ),
+    )
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        {},
+        {"files": ["../outside.txt"]},
+        {"files": ["nested/../outside"]},
+        {"files": ["C:/Users/private.txt"]},
+        {"files": ["/home/private.txt"]},
+        {"files": [r"\\host\share"]},
+        {"files": [".env.local"]},
+        {"artifacts": ["backup/key.pem"]},
+        {"files": ["folder/[[link]]"]},
+        {"files": ["a.txt"] * 41},
+        {"checks": ["token=example"]},
+        {"checks": ["first line\nmore logs"]},
+        {"checks": ["password hidden"]},
+        {"checks": ["x@example.test"]},
+        {"revision": "not-git"},
+    ],
+)
+def test_reject_unsafe_outputs(shared: SharedVault, bad: dict) -> None:
+    set_enabled(shared, True)
+    event = output_event("Codex")
+    event.outputs = Outputs.model_validate(bad)
+    assert capture(shared, event).status == "skipped"
+    assert not shared.list_recent_memories()
+
+
+def test_outputs_are_one_immutable_milestone(shared: SharedVault) -> None:
+    event = output_event("Claude")
+    assert capture(shared, event).status == "paused"
+    set_enabled(shared, True)
+    assert (
+        capture(shared, PREFERENCE.model_copy(update={"outputs": event.outputs})).status
+        == "skipped"
+    )
+    saved = capture(shared, event)
+    assert saved.path and saved.path.startswith("Sessions/")
+    assert capture(shared, event).status == "duplicate"
+    event.outputs = Outputs(checks=["All checks passed"])
+    assert capture(shared, event).status == "review"
+    assert "Browser check failed" in shared.read_memory(saved.path).content
+    assert len(shared.list_recent_memories()) == 1
+
+
+async def exchange_outputs(shared: SharedVault) -> None:
+    set_enabled(shared, True)
+    async with AsyncExitStack() as stack:
+        clients = {}
+        for author in ("Codex", "Claude", "Antigravity"):
+            params = StdioServerParameters(
+                command=sys.executable,
+                args=["-I", "-B", "-m", "aion_memory"],
+                env={"OBSIDIAN_VAULT_PATH": str(shared.root), "AION_ASSISTANT": author},
+            )
+            clients[author] = await stack.enter_async_context(
+                Client(params, read_timeout_seconds=45)
+            )
+        for author, client in clients.items():
+            args = {"memory": output_event(author).model_dump()}
+            saved = (await client.call_tool("capture_memory", args)).structured_content
+            assert saved and saved["status"] == "created" and f" - {author} - " in saved["path"]
+            for reader in clients.values():
+                hits = await reader.call_tool(
+                    "search_memories",
+                    {
+                        "query": f"Atlas {author} calendar.pdf",
+                        "tag": "outputs",
+                    },
+                )
+                assert hits.structured_content
+                assert [hit["path"] for hit in hits.structured_content["result"]] == [saved["path"]]
+                note = (
+                    await reader.call_tool("read_memory", {"path": saved["path"]})
+                ).structured_content
+                assert note and note["content"].count("app/calendar.py") == 1
+                for detail in (f"build/{author} calendar.pdf", "Browser check failed", "abc1234"):
+                    assert detail in note["content"]
+    assert len(shared.list_recent_memories()) == 3
+
+
+def test_output_exchange_over_stdio(shared: SharedVault) -> None:
+    asyncio.run(exchange_outputs(shared))

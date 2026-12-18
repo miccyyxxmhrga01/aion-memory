@@ -50,6 +50,11 @@ def build_server(vault: Vault) -> MCPServer:
             "Search first, then call capture_memory for each distinct, confirmed, new fact "
             "without waiting for a reminder. No casual chat, private material, raw messages, "
             "speculation or opt-outs. Never bypass a paused, skipped or duplicate result. "
+            "When finishing substantive project work, automatically include outputs in the "
+            "single milestone. Report changed files and generated artifacts as project-relative "
+            "paths with forward slashes, brief check results and a verified short revision "
+            "when available. Never send file contents, raw logs or sensitive paths. "
+            "To resume, search_memories by project with tag='outputs' and read the matching note. "
             "Use save_memory for explicit user requests."
         )
         if vault.assistant == "Codex":
@@ -75,6 +80,7 @@ def build_server(vault: Vault) -> MCPServer:
         ) -> CaptureResult:
             """Smart Auto-Memory. Send one concise confirmed fact from this turn.
             Use a stable title and project. A milestone requires decision and next_step.
+            For completed work include outputs with files, artifacts, checks and revision as available.
             For a changed fact, read the managed note first and pass its exact previous_fact.
             In local ChatGPT Desktop Work pass client='ChatGPT'. Omit it for Codex and other clients.
             Only created and updated wrote a note. Never retry filtered content via save_memory."""

@@ -19,6 +19,32 @@ Category = Literal[
 ]
 
 
+class Outputs(BaseModel):
+    """References reported by the author. Never resolve or open these paths."""
+
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    files: list[str] = Field(default_factory=list, description="Changed project-relative paths")
+    artifacts: list[str] = Field(
+        default_factory=list, description="Generated project-relative paths"
+    )
+    checks: list[str] = Field(default_factory=list, description="Short test results, no raw logs")
+    revision: str | None = Field(default=None, description="Verified short Git commit ID")
+
+    def markdown(self) -> str:
+        blocks = []
+        for label, values in (
+            ("Changed files", self.files),
+            ("Artifacts", self.artifacts),
+            ("Checks", self.checks),
+        ):
+            if values:
+                lines = "\n".join(f"- `{v}`" for v in dict.fromkeys(values))
+                blocks.append(f"**{label}**\n{lines}")
+        if self.revision:
+            blocks.append(f"**Commit**  `{self.revision}`")
+        return "\n\n".join(blocks)
+
+
 class Candidate(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
@@ -35,6 +61,7 @@ class Candidate(BaseModel):
     decision: str | None = None
     next_step: str | None = None
     open_questions: str | None = None
+    outputs: Outputs | None = None
 
 
 class CaptureResult(BaseModel):
@@ -118,7 +145,43 @@ def _terms(text: str) -> set[str]:
     }
 
 
+def _safe_outputs(outputs: Outputs) -> bool:
+    paths = outputs.files + outputs.artifacts
+    if len(paths) > 40 or len(outputs.checks) > 12:
+        return False
+    if outputs.revision is not None and not re.fullmatch(r"[0-9a-fA-F]{7,12}", outputs.revision):
+        return False
+    if not (paths or outputs.checks or outputs.revision):
+        return False
+    for value in paths + outputs.checks:
+        s = unicodedata.normalize("NFKC", value)
+        if (
+            not s
+            or len(s) > 200
+            or _UNSAFE.search(s)
+            or not s.isprintable()
+            or re.search(r"`|\\|(?:^|\s)(?:[A-Za-z]:|[~.]*)/|(?:token|key)\s*=", s, re.I)
+        ):
+            return False
+    for path in paths:
+        normalized = unicodedata.normalize("NFKC", path).casefold()
+        if re.search(r'[:*?"|$%#]', normalized) or normalized.endswith((".pem", ".key", ".pfx")):
+            return False
+        for part in normalized.split("/"):
+            if (
+                not part
+                or part != part.strip()
+                or part.endswith(".")
+                or part.startswith(("~", ".env", ".ssh", ".aws", ".npmrc"))
+                or part in {".git", "id_rsa", "id_ed25519"}
+            ):
+                return False
+    return True
+
+
 def _reject(item: Candidate) -> str | None:
+    if item.outputs and (item.category != "milestone" or not _safe_outputs(item.outputs)):
+        return "use safe project-relative paths and brief checks on a milestone"
     parts = (
         item.title,
         item.fact,
@@ -194,6 +257,8 @@ def capture(vault: SharedVault, item: Candidate) -> CaptureResult:
             if same_project:
                 existing = _key(_body_fact(note))
                 if existing == fact:
+                    if item.outputs and item.outputs.markdown() not in note.content:
+                        return _review(note)
                     return CaptureResult(status="duplicate", path=note.path, title=note.title)
                 if not same_topic and len(terms) >= 3 and _terms(existing) == terms:
                     return _review(note)
@@ -225,8 +290,12 @@ def capture(vault: SharedVault, item: Candidate) -> CaptureResult:
             tags.append("active")
         elif item.category == "milestone":
             kind = "episodic"
+            details = ""
+            if item.outputs:
+                tags.append("outputs")
+                details = item.outputs.markdown() + "\n\n"
             content = (
-                f"**Outcome**  {item.fact}\n\n**Decisions**  {item.decision}\n\n"
+                f"**Outcome**  {item.fact}\n\n{details}**Decisions**  {item.decision}\n\n"
                 f"**Open questions**  {item.open_questions or 'None.'}\n\n"
                 f"**Next step**  {item.next_step}"
             )
