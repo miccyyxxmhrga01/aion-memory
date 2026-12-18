@@ -73,22 +73,25 @@ export function bindMemoryLinks(layer: HTMLElement) {
     const at = positions[active];
     if (!at) return;
     const title = buttons[active].querySelector('span')!;
-    const r = layer.clientWidth / 2;
+    const map = layer.getBoundingClientRect();
+    const viewport = layer.closest('.map-viewport')!.getBoundingClientRect();
+    const r = map.width / 2;
     if (!r) return;
     const w = title.offsetWidth, h = title.offsetHeight;
-    const x = at.x * r, y = -at.y * r;
-    const middle = Math.max(-r + 10, Math.min(x - w / 2, r - 10 - w));
+    const x = map.left + (1 + at.x) * r, y = map.top + (1 - at.y) * r;
+    const middle = Math.max(viewport.left + 10, Math.min(x - w / 2, viewport.right - 10 - w));
     const choices = [
       [middle, y - h - 22], [middle, y + 22],
       [x - w - 22, y - h / 2], [x + 22, y - h / 2],
     ];
     let best = Infinity;
     for (const [left, top] of choices) {
-      if (left < -r || top < -r || left + w > r || top + h > r) continue;
+      if (left < viewport.left || top < viewport.top ||
+          left + w > viewport.right || top + h > viewport.bottom) continue;
       let covered = 0;
       for (const { from, to } of related) {
         const other = positions[from === active ? to : from];
-        const dx = other.x * r - x, dy = -other.y * r - y;
+        const dx = (other.x - at.x) * r, dy = (at.y - other.y) * r;
         const bend = from === active ? BEND : -BEND;
         // Sample the same quadratic as the visible strand, including its end.
         for (let i = 1; i <= 12; i++) {
@@ -132,5 +135,5 @@ export function bindMemoryLinks(layer: HTMLElement) {
     }
     placeTitle();
   }
-  return { highlight, draw };
+  return { highlight, draw, placeTitle };
 }

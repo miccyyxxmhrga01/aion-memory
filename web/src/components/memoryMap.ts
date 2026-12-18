@@ -134,7 +134,7 @@ export function createMemoryMap(
     for (const { button, screen: p } of markers) {
       const dx = (p.x * size / 2).toFixed(2);
       const dy = (-p.y * size / 2).toFixed(2);
-      button.style.transform = `translate3d(${dx}px, ${dy}px, 0)`;
+      button.style.transform = `translate3d(${dx}px, ${dy}px, 0) scale(var(--inverse))`;
       button.style.zIndex = String(Math.round((1 - p.z) * 10000));
       button.toggleAttribute('data-far', p.z > centerDepth);
     }

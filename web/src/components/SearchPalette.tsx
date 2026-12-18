@@ -1,12 +1,14 @@
-import { CornerDownLeft, Search } from 'lucide-react';
+import { CornerDownLeft, LocateFixed, Search } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../api/client';
-import type { MemorySummaryItem } from '../types';
+import type { MemoryNode, MemorySummaryItem } from '../types';
 import { formatSnippet } from '../utils/markdown';
 
 interface SearchPaletteProps {
   open: boolean;
   initialItems: MemorySummaryItem[];
+  nodes: MemoryNode[];
+  onLocate: (path: string) => void;
   onClose: () => void;
   onSelectNote: (path: string) => void;
 }
@@ -14,6 +16,8 @@ interface SearchPaletteProps {
 export function SearchPalette({
   open,
   initialItems,
+  nodes,
+  onLocate,
   onClose,
   onSelectNote,
 }: SearchPaletteProps) {
@@ -72,6 +76,7 @@ export function SearchPalette({
   }, [open, query, initialItems]);
 
   if (!open) return null;
+  const paths = new Set(nodes.map(node => node.path));
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
     if (e.key === 'Escape') {
@@ -91,9 +96,11 @@ export function SearchPalette({
       );
       return;
     }
-    if (e.key === 'Enter' && results[selectedIndex]) {
+    if (e.key === 'Enter' && e.target === inputRef.current && results[selectedIndex]) {
       e.preventDefault();
-      onSelectNote(results[selectedIndex].path);
+      const path = results[selectedIndex].path;
+      if (e.shiftKey && paths.has(path)) onLocate(path);
+      else onSelectNote(path);
       onClose();
     }
   };
@@ -128,34 +135,40 @@ export function SearchPalette({
             results.map((item, idx) => {
               const selected = idx === selectedIndex;
               return (
-                <button
+                <div
                   key={item.path}
-                  type="button"
                   className={`palette-item ${selected ? 'selected' : ''}`}
                   onMouseEnter={() => setSelectedIndex(idx)}
-                  onClick={() => {
-                    onSelectNote(item.path);
-                    onClose();
-                  }}
                 >
-                  <div className="memory-row-main">
-                    <div className="memory-row-top">
-                      <span className="memory-row-title">
-                        {item.display_title || item.title}
-                      </span>
-                      <span className={`kind-pill ${item.metadata.type}`}>
-                        {item.metadata.type}
-                      </span>
-                      {item.assistant && (
-                        <span className="assistant-pill">{item.assistant}</span>
-                      )}
+                  <button type="button" className="palette-open"
+                    onClick={() => { onSelectNote(item.path); onClose(); }}>
+                    <div className="memory-row-main">
+                      <div className="memory-row-top">
+                        <span className="memory-row-title">
+                          {item.display_title || item.title}
+                        </span>
+                        <span className={`kind-pill ${item.metadata.type}`}>
+                          {item.metadata.type}
+                        </span>
+                        {item.assistant && (
+                          <span className="assistant-pill">{item.assistant}</span>
+                        )}
+                      </div>
+                      <div className="memory-row-snippet">
+                        {formatSnippet(item.snippet, item.display_title || item.title) || item.path}
+                      </div>
                     </div>
-                    <div className="memory-row-snippet">
-                      {formatSnippet(item.snippet, item.display_title || item.title) || item.path}
-                    </div>
-                  </div>
-                  {selected && <CornerDownLeft size={14} color="#67eef5" />}
-                </button>
+                    {selected && <CornerDownLeft size={14} color="#67eef5" />}
+                  </button>
+                  {paths.has(item.path) && (
+                    <button type="button" className="palette-locate"
+                      title="Show on map (Shift+Enter)"
+                      aria-label={`Show ${item.display_title || item.title} on map`}
+                      onClick={() => { onLocate(item.path); onClose(); }}>
+                      <LocateFixed size={16} /><span>Show on map</span>
+                    </button>
+                  )}
+                </div>
               );
             })
           )}

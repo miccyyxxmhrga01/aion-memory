@@ -30,6 +30,7 @@ export function App() {
   const [status, setStatus] = useState<VaultStatus | null>(null);
   const [allMemories, setAllMemories] = useState<MemorySummaryItem[]>([]);
   const [nodes, setNodes] = useState<MemoryNode[]>([]);
+  const [mapTarget, setMapTarget] = useState<string | null>(null);
   const [filteredMemories, setFilteredMemories] = useState<MemorySummaryItem[]>([]);
   const [overviews, setOverviews] = useState<OverviewItem[]>([]);
   const [contextPack, setContextPack] = useState<ContextPackResponse | null>(null);
@@ -298,6 +299,7 @@ export function App() {
       setActiveNote(null);
       setAllMemories([]);
       setNodes([]);
+      setMapTarget(null);
       setFilteredMemories([]);
       setOverviews([]);
       setContextPack(null);
@@ -448,6 +450,8 @@ export function App() {
       <main className="app-main">
         {activeView === 'home' && (
           <CortexHero
+            target={mapTarget}
+            onLocated={() => setMapTarget(null)}
             status={status}
             allMemories={allMemories}
             nodes={nodes}
@@ -536,6 +540,11 @@ export function App() {
 
       <SearchPalette
         open={paletteOpen}
+        nodes={nodes}
+        onLocate={(path) => {
+          setMapTarget(path);
+          setActiveView('home');
+        }}
         initialItems={allMemories}
         onClose={() => setPaletteOpen(false)}
         onSelectNote={handleOpenNote}

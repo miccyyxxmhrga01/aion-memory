@@ -180,7 +180,7 @@
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  background: #030811;
+  background: #030711;
 }
 
 .app-shell[data-view='home'] .app-main {
@@ -205,19 +205,88 @@
   overflow: clip;
   isolation: isolate;
   background:
-    radial-gradient(ellipse 40% 56% at 42% 45%, #05529b40, transparent 97%),
-    radial-gradient(ellipse 35% 66% at 65% 66%, #2c208b2b, transparent 94%),
-    radial-gradient(ellipse 68% 49% at 50% 54%, #103a6a30, transparent 97%);
+    radial-gradient(ellipse 38% 64% at 25% 59%, #07477954, transparent),
+    radial-gradient(ellipse 42% 60% at 78% 42%, #46238154, transparent),
+    radial-gradient(ellipse 50% 80% at 50% 52%, #071b39, transparent);
 }
 
 .neural-field {
   position: absolute;
   inset: 0;
+  overflow: hidden;
   width: 100%;
   height: 100%;
   pointer-events: none;
-  opacity: .64;
-  mask-image: radial-gradient(ellipse at 50% 50%, #0006 10%, black 42%, #0007 82%, transparent);
+  opacity: .82;
+  mask-image:
+    radial-gradient(circle at center, transparent 0 21cqmin, #0003 38cqmin, black 56cqmin),
+    linear-gradient(transparent, black 13% 85%, transparent);
+  mask-composite: intersect;
+}
+.neural-field canvas { position: absolute; }
+.galaxy-light { inset: 0; width: 100%; height: 100%; }
+.galaxy-stars {
+  /* The diagonal covers all four corners through the entire orbit. */
+  width: 142cqmax;
+  width: hypot(100cqw, 100cqh);
+  height: 142cqmax;
+  height: hypot(100cqw, 100cqh);
+  top: 50%;
+  left: 50%;
+  translate: -50% -50%;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .galaxy-stars { animation: galaxy-orbit 360s linear infinite; }
+  .galaxy-light { animation: galaxy-drift 32s ease-in-out infinite alternate; }
+  .neural-field[data-paused="true"] canvas { animation-play-state: paused; }
+}
+@keyframes galaxy-orbit {
+  to { transform: rotate(1turn); }
+}
+@keyframes galaxy-drift {
+  from { transform: scale(1.14) rotate(-3deg); opacity: .82; }
+  to { transform: scale(1.23) rotate(3deg); opacity: 1; }
+}
+.cortex-map:has([data-zoomed="true"]) .neural-field { opacity: .25; }
+
+.map-viewport {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  touch-action: none;
+}
+.map-viewport[data-zoomed="true"] { cursor: grab; }
+.map-viewport[data-zoomed="true"]:active { cursor: grabbing; }
+.map-viewport[data-zoomed="true"] .orbit-hud { opacity: .25; }
+
+.map-controls {
+  position: absolute;
+  bottom: clamp(10px, 3cqh, 22px);
+  right: clamp(12px, 3cqw, 36px);
+  display: flex;
+  padding: 2px;
+  border: 1px solid var(--border-strong);
+  border-radius: 11px;
+  background: var(--surface-strong);
+  color: var(--text-secondary);
+}
+.map-controls button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  font: 500 12px var(--font-sans);
+  font-variant-numeric: tabular-nums;
+}
+.map-controls button:nth-child(2) { width: 70px; }
+.map-controls button:disabled { opacity: .38; cursor: default; }
+.map-controls button:enabled:hover, .palette-locate:hover {
+  background: var(--cyan-soft);
+  color: var(--cyan);
 }
 
 .cortex-art {
@@ -230,6 +299,7 @@
 }
 
 .cortex-interaction {
+  --inverse: 1;
   position: absolute;
   inset: 0;
   border-radius: 50%;
@@ -268,12 +338,8 @@
   container-type: size;
   pointer-events: none;
   user-select: none;
-  --point-size: clamp(8px, 1.92cqmin, 13px);
-  --target: clamp(26px, 5cqmin, 38px);
-}
-.memory-layer[data-dense="true"] {
-  --point-size: clamp(5px, 1cqmin, 9px);
-  --target: clamp(14px, 3cqmin, 24px);
+  --point-size: max(4px, calc(clamp(8px, 1.92cqmin, 13px) * var(--detail)));
+  --target: max(16px, calc(clamp(26px, 5cqmin, 38px) * var(--detail)));
 }
 .memory-links {
   position: absolute;
@@ -284,21 +350,21 @@
   stroke-linecap: round;
 }
 .memory-link {
-  opacity: .86;
+  opacity: calc(.86 * var(--detail));
   transition: opacity 160ms ease;
 }
-.link-line { stroke-width: 2.6; }
-.link-glow { stroke-width: 8; opacity: .24; }
+.link-line { stroke-width: calc(2.6 * var(--inverse)); }
+.link-glow { stroke-width: calc(8 * var(--inverse)); opacity: .24; }
 .link-pulse { display: none; }
 .memory-layer[data-exploring] .memory-link:not([data-active]) { opacity: .13; }
 .memory-link[data-active] { opacity: 1; }
-.memory-link[data-active] .link-glow { stroke: #5ceaff; stroke-width: 12; opacity: .39; }
-.memory-link[data-active] .link-line { stroke: #87eaff; stroke-width: 3.8; }
+.memory-link[data-active] .link-glow { stroke: #5ceaff; stroke-width: calc(12 * var(--inverse)); opacity: .39; }
+.memory-link[data-active] .link-line { stroke: #87eaff; stroke-width: calc(3.8 * var(--inverse)); }
 @media (prefers-reduced-motion: no-preference) {
   .memory-layer[data-paused="false"] .memory-link[data-active] .link-pulse {
     display: inline;
     stroke: white;
-    stroke-width: 10;
+    stroke-width: calc(10 * var(--inverse));
     stroke-dasharray: 6 94;
     filter: drop-shadow(0 0 4px #e4ffff) drop-shadow(0 0 8px #32d6ff);
     animation: link-travel 1.25s linear infinite;
@@ -347,7 +413,9 @@
   aspect-ratio: 1;
   background: radial-gradient(circle, white 28%, #ffffffdb 38%, currentColor 65%);
   border: 1px solid #ffffffed;
-  box-shadow: 0 0 4px white, 0 0 9px 2px currentColor, 0 0 22px 5px currentColor;
+  box-shadow: 0 0 calc(4px * var(--detail)) white,
+    0 0 calc(9px * var(--detail)) calc(2px * var(--detail)) currentColor,
+    0 0 calc(22px * var(--detail)) calc(5px * var(--detail)) currentColor;
 }
 .memory-node::after {
   width: calc(var(--point-size) * 1.85);
@@ -440,11 +508,10 @@ path.hud-hot { fill: none; }
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .neural-field { animation: field-breathe 9s ease-in-out infinite alternate; }
   .hud-rings { animation: hud-orbit 68s linear infinite; }
   .hud-sweep { animation: hud-orbit 36s linear infinite reverse; }
   .hud-wave { animation: hud-echo 2.8s ease-in-out infinite alternate; }
-  [data-motion='paused'] :is(.neural-field, .hud-rings, .hud-sweep, .hud-wave) {
+  [data-motion='paused'] :is(.hud-rings, .hud-sweep, .hud-wave) {
     animation-play-state: paused;
   }
   .brand-symbol, .bar-icon svg, .bar-new svg, .nav-tab::after {
@@ -473,16 +540,17 @@ path.hud-hot { fill: none; }
   72% { opacity: .51; transform: scaleY(.7); }
   100% { opacity: .68; transform: scaleY(.89); }
 }
-@keyframes field-breathe {
-  from { opacity: .58; transform: scale(1.008); }
-  to { opacity: .85; transform: scale(1.047); }
+@media (orientation: portrait) {
+  .cortex-map {
+    background:
+      radial-gradient(ellipse 66% 40% at 36% 24%, #07477954, transparent),
+      radial-gradient(ellipse 62% 42% at 64% 78%, #46238154, transparent),
+      radial-gradient(ellipse 85% 48% at 50% 50%, #071b39, transparent);
+  }
 }
 
 @media (max-width: 719px) {
   .hud-wings { display: none; }
-  .cortex-map {
-    background: radial-gradient(ellipse 75% 45% at 48% 49%, #10378077, transparent);
-  }
 }
 
 @media (max-width: 359px) {

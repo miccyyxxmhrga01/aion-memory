@@ -118,12 +118,12 @@ export function TopBar({
             </>
           )}
           <div className="settings-row">
-            <span>Brain animation</span>
+            <span>Brain and galaxy motion</span>
             <button type="button" role="switch" aria-checked={!paused} className="motion-switch"
-              aria-label="Brain animation" onClick={onToggleMotion} />
+              aria-label="Brain and galaxy motion" onClick={onToggleMotion} />
           </div>
           <p className="motion-help">Drag to rotate. Double-click the brain to reset the view.</p>
-          <p className="reduced-help">Your device’s reduced motion setting keeps the pulses still.</p>
+          <p className="reduced-help">Your device’s reduced motion setting keeps the map and galaxy still.</p>
         </section>
       </dialog>
     </header>
