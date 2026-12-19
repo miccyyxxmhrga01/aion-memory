@@ -36,7 +36,9 @@ export function App() {
   const [contextPack, setContextPack] = useState<ContextPackResponse | null>(null);
   const [mcpConfigs, setMcpConfigs] = useState<McpConfigsResponse | null>(null);
 
-  const [activeView, setActiveView] = useState<AppView>('home');
+  const [activeView, setActiveView] = useState<AppView>(() =>
+    window.location.hash === '#projects' ? 'projects' : 'home',
+  );
   const [paused, setPaused] = useState(() => localStorage.getItem('aion.motion') === 'paused');
   const [switchingVault, setSwitchingVault] = useState<boolean>(false);
   const [savingAutoMemory, setSavingAutoMemory] = useState(false);

@@ -730,3 +730,31 @@ def test_artwork_cors_and_spa_fallback(dual_vaults: tuple[Path, Path], tmp_path:
     status, art_err = request_json(app_no_art, "GET", "/api/cortex-artwork")
     assert status == 404
     assert "not found" in art_err["detail"].lower()
+
+
+def test_team_local_controls(dual_vaults: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch) -> None:
+    from aion_memory import team_store
+
+    shared, starter = dual_vaults
+    monkeypatch.setenv("LOCALAPPDATA", str(shared.parent))
+    monkeypatch.setenv("AION_WORKSPACE", str(starter))
+    monkeypatch.setattr(team_store, "runner_online", lambda: True)
+    app = create_app(shared_path=shared, standalone_path=starter)
+    headers = {"X-Aion-Team": "1", "Origin": "http://127.0.0.1:8787"}
+
+    def post(payload: dict[str, str], origin: str = headers["Origin"]) -> tuple[int, dict[str, Any]]:
+        code, _, body = asyncio.run(_call_asgi(
+            app, "POST", "/api/team", body=json.dumps(payload).encode(),
+            headers={**headers, "Origin": origin}
+        ))
+        return code, json.loads(body)
+
+    request = {"project": "tester", "objective": "Create demo"}
+    assert post(request, "https://example.org")[0] == 403
+    assert asyncio.run(_call_asgi(app, "GET", "/api/team"))[0] == 403
+    status, run = post(request)
+    assert status == 202
+    for action, state in [("pause","paused"),("resume","queued"),("stop","stopped")]:
+        assert post({"key":run["id"],"action":action})[1]["state"] == state
+    response = asyncio.run(_call_asgi(app, "GET", "/api/team", headers=headers))
+    assert json.loads(response[2])["jobs"][0]["state"] == "stopped"

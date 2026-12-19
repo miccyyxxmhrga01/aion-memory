@@ -1,0 +1,31 @@
+.team { margin: 0 0 28px; padding: clamp(16px, 2.4vw, 28px); color: var(--text-secondary); overflow-wrap: anywhere; }
+.team h2, .team h3 { font-family: var(--font-display); margin: 0; color: var(--text); }
+.team h2 { font-size: 20px; }
+.team h3 { font-size: 16px; margin-bottom: 8px; }
+.team-heading { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; font-size: 13px; }
+.team-heading:first-child { padding-bottom: 14px; margin-bottom: 16px; border-bottom: 1px solid var(--border); }
+.team-live { color: var(--cyan); margin-right: auto; }
+.team-lanes, .team-limits { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 24px; margin: 18px 0; }
+.team-lanes > div { border-top: 2px solid var(--cyan); padding-top: 12px; }
+.team-lanes > div + div { border-color: var(--lilac); }
+.team summary { cursor: pointer; }
+.team-step { border-bottom: 1px solid var(--border); font-size: 13px; }
+.team-step summary { display: flex; align-items: center; gap: 10px; padding: 9px 0; }
+.team-step summary b { color: var(--text); font-weight: 500; margin-right: auto; text-transform: capitalize; }
+.team-step[open] summary svg:last-child { transform: rotate(180deg); }
+.team-step[open] { padding-bottom: 10px; }
+.team .done svg:first-child, .team .completed { color: var(--cyan); }
+.team .active, .team .paused { color: var(--amber); }
+.team .failed, .team [role=alert] { color: var(--danger); }
+.team code { margin-left: auto; font: 12px var(--font-mono); }
+.team p { margin: 9px 0 12px; max-width: 82ch; }
+.team select, .team input, .team textarea { background: var(--bg-elevated); color: var(--text); padding: 8px 12px; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); max-width: 100%; }
+.team select { margin-right: auto; font-weight: 600; }
+.team label { display: grid; gap: 5px; margin-top: 10px; }
+.team-limits { grid-template-columns: repeat(4,minmax(0,1fr)); margin: 0; gap: 12px; }
+.team input, .team textarea { width: 100%; min-width: 0; }
+.team :focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+@media(max-width: 700px) {
+  .team-lanes { grid-template-columns: 1fr; }
+  .team-limits { grid-template-columns: repeat(2,minmax(0,1fr)); }
+}

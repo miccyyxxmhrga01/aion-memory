@@ -1,27 +1,43 @@
+<div align="center">
+
+<img src="web/src/assets/aion.svg" width="88" height="88" alt="Aion Memory Logo" />
+
 # Aion Memory
 
-A local-first Markdown memory hub for **Claude, ChatGPT, Codex, Antigravity, and Gemini**, combining an interactive **3D dashboard**, a **local stdio MCP server**, and an optional **Obsidian vault + `aion-shared` plugin**.
+**Local-First 3D Neural Memory Hub, Windows Desktop App & Multi-Agent MCP Bridge**
 
-All components read and write plain UTF-8 Markdown files directly — no separate database, no remote vector store, and no external sync lock-in.
+[![version](https://img.shields.io/badge/version-v1.0.0-38bdf8?style=flat-square&labelColor=0f172a)](server/pyproject.toml)
+[![python](https://img.shields.io/badge/python-3.11%2B-3b82f6?style=flat-square&logo=python&logoColor=white&labelColor=0f172a)](server/pyproject.toml)
+[![react](https://img.shields.io/badge/react-18.3-0ea5e9?style=flat-square&logo=react&logoColor=white&labelColor=0f172a)](web/package.json)
+[![three.js](https://img.shields.io/badge/three.js-0.170-8b5cf6?style=flat-square&logo=threedotjs&logoColor=white&labelColor=0f172a)](web/package.json)
+[![mcp](https://img.shields.io/badge/MCP-stdio%202.3-a855f7?style=flat-square&labelColor=0f172a)](server/src/aion_memory/__main__.py)
+[![obsidian](https://img.shields.io/badge/Obsidian-Vault%20%2B%20Plugin-7c3aed?style=flat-square&logo=obsidian&logoColor=white&labelColor=0f172a)](vault/00_System/Dashboard.md)
+<br />
+[![windows](https://img.shields.io/badge/Windows-x64%20WebView2-22d3ee?style=flat-square&labelColor=0f172a)](desktop/Aion.cs)
+[![agents](https://img.shields.io/badge/Agents-Codex%20%E2%86%94%20Antigravity%20%7C%20Claude%20%7C%20ChatGPT%20%7C%20Gemini-f59e0b?style=flat-square&labelColor=0f172a)](server/src/aion_memory/bridge.py)
+[![storage](https://img.shields.io/badge/Storage-Plain%20UTF--8%20Markdown-10b981?style=flat-square&logo=markdown&logoColor=white&labelColor=0f172a)](server/src/aion_memory/store.py)
+[![security](https://img.shields.io/badge/Security-127.0.0.1%20Local--Only-1d4ed8?style=flat-square&labelColor=0f172a)](#security--local-boundaries)
 
-## Key Features
+[Quick Start](#quick-start) · [Features](#features) · [Background Agent Projects](#background-agent-projects-windows) · [Single-Task Delegation](#delegate-a-single-task-windows) · [Smart Auto-Memory](#smart-auto-memory--output-tracking) · [MCP Tools](#mcp-tools) · [Obsidian Setup](#obsidian-vault-setup-optional) · [Security](#security--local-boundaries)
 
-- **Memory dashboard (`web/` + `server/src/aion_memory/web.py`)**
-  - **Home** shows a [3D brain](web/tools/README.md) with one glowing node for every memory or session in the selected vault. Hover over a node or tab to it to see the title. Click, tap or press Enter to read and edit that note. Escape closes the drawer. The map covers the whole vault, including notes outside the recent activity list.
-  - **Connections** follow direct links in note bodies. Aion resolves Obsidian wikilinks such as `[[Night Atlas#Plan|the plan]]` and local Markdown links to other memories or sessions. Repeated references share a line. Overview pages, missing targets, ambiguous titles and self-links are skipped. Unlinked notes remain selectable.
-  - Hover or tab to a node to highlight its direct neighbors. Light travels from the note containing the link to its target. Mutual links pulse both ways. The graph refreshes when the dashboard picks up edits. Pausing motion in Settings or using reduced motion keeps the highlights steady.
-  - Drag the brain to rotate and tilt it, then double-click to reset. With keyboard focus on the brain, use the arrow keys and Home. Browsers without WebGL show the same graph on a [local portrait](vault/00_System/Aion%20cortex.png).
-  - Browse notes through **Memories** and **Projects**. Their page controls adapt to the window size. **Profile** opens the shared overviews. **Connect** contains the context pack and MCP configurations.
-  - The chart below the brain shows vault totals. Select a memory type or assistant to filter Memories. **Memory activity** groups the latest 80 notes by their most recent file edit time. Each note counts once. The assistant breakdown uses the same sample and shows the three most frequent named authors. On narrow or short screens, open **Memory activity** below the brain.
-  - Slide-over Markdown note reader and editor with atomic locked writes.
-  - **1-Click Context Pack** generator compiling your profile, rules, high-priority core memories, active projects, and recent sessions into a prompt ready to paste into web AIs (ChatGPT, Gemini, Claude).
-  - Open **Settings** using the gear in the header. Select **Shared** to see the assistants’ Markdown notes or **Starter** for the bundled examples. Switching clears filters from the previous vault. The selection applies to all tabs on this local server.
-  - Home, Memories and Projects check for changes every 10 seconds while visible and when the window regains focus. Updates pause while a note, the new memory form or the search palette is open.
-- **Local stdio MCP Bridge (`server/src/aion_memory/`)**
-  - Exposes four basic MCP tools and shared-vault Smart Auto-Memory over stdio for desktop and CLI AI clients.
-  - Supports both standalone mode (`01_Core_Memory/`, `02_Episodic_Logs/`, `03_Entities/`) and shared multi-assistant `AI Memory` mode (`Memories/`, `Sessions/`, `Memory Index.md`).
-- **Obsidian Integration (`vault/`)**
-  - Styled [Dashboard](vault/00_System/Dashboard.md), [Memory Desktop Canvas](vault/00_System/Memory_Desktop.canvas), [vault guide](vault/00_System/Guide.md), CSS snippet ([aion-desktop.css](vault/.obsidian/snippets/aion-desktop.css)), and bundled [aion-shared](vault/.obsidian/plugins/aion-shared/main.js) community plugin.
+</div>
+
+---
+
+**Aion Memory** is a local-first Markdown memory hub for **Claude, ChatGPT, Codex, Antigravity, and Gemini**. It unites an interactive **3D WebGL neural brain & rotating spiral galaxy**, a native **Windows x64 desktop app**, a **local stdio MCP server** with **Smart Auto-Memory** and **Output Tracking**, **bidirectional Codex ↔ Antigravity delegation**, **autonomous multi-agent background projects**, and an optional **Obsidian vault + `aion-shared` plugin**. Every component reads and writes plain UTF-8 Markdown files directly — no separate database, no remote vector store, and no external sync lock-in.
+
+<div align="center">
+
+| 3D Neural Galaxy | Multi-Agent Teams | Smart Auto-Memory | Windows App & Obsidian |
+| :---: | :---: | :---: | :---: |
+| **Live Vault Map** | **Codex ↔ Antigravity** | **Cross-AI Continuity** | **100% Local-First** |
+| Adaptive node scaling · Map zoom · Directed link pulses · Rotating spiral star field | Background queue · Isolated Git worktrees · Sandboxed QuickJS tests · Single-file delegation | Confirmed facts & milestones · Output handoffs (`outputs` tag) · Gemini & ChatGPT desktop paste | WebView2 installer & portable ZIP · Auto-start queue runner · Plain UTF-8 Markdown · `aion-shared` plugin |
+
+</div>
+
+<p align="center">
+  <img src="vault/00_System/Aion%20cortex.png" alt="Aion Memory — 3D Neural Cortex Preview" width="420" />
+</p>
 
 ## Quick Start
 
@@ -29,32 +45,18 @@ All components read and write plain UTF-8 Markdown files directly — no separat
 
 Run **Aion-Setup.exe** to install Aion for your Windows account. Launch it from the Desktop or Start menu. If prompted, choose the **AI Memory** folder containing `Memory Index.md`, `Memories` and `Sessions`, or select an existing starter vault. Keep your Markdown files in their original location.
 
-The Windows x64 app uses Microsoft Edge WebView2 and .NET Framework 4.8. It includes the dashboard, fonts and a private Python runtime. The app talks to its backend through process pipes. You can close and reopen Aion without opening a terminal, starting the web server or using port 8787. Opening the shortcut again brings the existing window forward.
+The Windows x64 app uses Microsoft Edge WebView2 and .NET Framework 4.8. It includes the dashboard, fonts and a private Python runtime. The app talks to its backend through process pipes. You can close and reopen Aion without opening a terminal, starting the web server or using port 8787. Opening the shortcut again brings the existing window forward, and launching Aion Desktop starts one independent background queue runner for **Projects**.
 
 - The installed app lives in `%LOCALAPPDATA%\Programs\Aion`. Its WebView2 profile and vault selection live separately in `%LOCALAPPDATA%\Aion`.
 - To select another location, close Aion and run `& "$env:LOCALAPPDATA\Programs\Aion\Aion.exe" --choose-vault` in PowerShell. To open a vault once, pass `--vault "C:\Path\To\AI Memory"`. This takes priority over `OBSIDIAN_VAULT_PATH` and the saved selection.
 - For a portable copy, extract **Aion-Windows-x64.zip** into its own folder and run **Aion.exe**. Keep the adjacent files and directories together.
-- To update, close Aion and rerun the installer. To remove the app, close Aion, remove its shortcuts and delete the installed program folder. Check whether your MCP client uses that folder's Python runtime before removing it. Keep the vault itself.
+- To update, close Aion and rerun the installer. If a background worker is still using the embedded runtime, Setup prompts you to wait for jobs to finish (or sign out and back in) before installing. To remove the app, close Aion, remove its shortcuts and delete the installed program folder. Check whether your MCP client uses that folder's Python runtime before removing it. Keep the vault itself.
 
-### Build and test the Windows app
+### Run from source
 
-From the repository root on Windows, use a 64-bit Python 3.13 environment configured as in step 1 below and Node.js 20 or later. The build fetches the pinned WebView2 SDK, Python embeddable runtime and Python packages. It uses the .NET Framework compiler included with Windows.
+**Prerequisites:** **Python 3.11+** and **Node.js 20+** with npm (to build the 3D Web UI).
 
-```powershell
-.\.venv\Scripts\python.exe .\desktop\build.py
-.\dist\Aion-Setup.exe
-# After installation, test with a disposable vault.
-.\.venv\Scripts\python.exe .\desktop\verify.py
-```
-
-The two release files go in `dist/`. The package includes no user vault or saved vault paths. It is unsigned.
-
-### Prerequisites for running from source
-
-- **Python 3.11+**
-- **Node.js 20+** and **npm** (to build the Web UI)
-
-### 1. Install the Python backend
+**1. Install the Python backend**
 
 **Windows PowerShell**
 
@@ -70,7 +72,7 @@ python3 -m venv .venv
 ./.venv/bin/python -m pip install -e "./server[dev]"
 ```
 
-### 2. Build the 3D Web UI
+**2. Build the 3D Web UI**
 
 ```powershell
 cd web
@@ -79,7 +81,7 @@ npm run build
 cd ..
 ```
 
-### 3. Launch the Web UI
+**3. Launch the Web UI**
 
 Run the launcher script on Windows:
 
@@ -92,6 +94,72 @@ Or start the local web server directly on any OS and open `http://127.0.0.1:8787
 ```powershell
 .\.venv\Scripts\python.exe -m aion_memory.web --host 127.0.0.1 --port 8787
 ```
+
+### Build and verify the Windows app
+
+From the repository root on Windows, use a 64-bit Python 3.13 environment configured as in step 1 above and Node.js 20 or later. The build fetches the pinned WebView2 SDK, Python embeddable runtime and Python packages. It uses the .NET Framework compiler included with Windows.
+
+```powershell
+.\.venv\Scripts\python.exe .\desktop\build.py
+.\dist\Aion-Setup.exe
+# After installation, test with a disposable vault.
+.\.venv\Scripts\python.exe .\desktop\verify.py
+```
+
+The two release files go in `dist/`. The package includes no user vault or saved vault paths. It is unsigned.
+
+---
+
+## Features
+
+- **Interactive 3D Neural Brain & Spiral Galaxy:** **Home** renders a [3D brain](web/tools/README.md) with one glowing node for every memory or session in the selected vault, surrounded by a slowly rotating cyan and violet spiral star field that dims on zoom. Nodes and glows adapt as the vault grows, with smooth map zoom, drag-to-rotate, double-click reset, keyboard navigation (arrow keys + `Home`), reduced-motion / pause support, and a WebGL-free fallback to the [local portrait](vault/00_System/Aion%20cortex.png).
+- **Live Directed Memory Links & Search Focus:** Connections follow direct links in note bodies — Obsidian wikilinks such as `[[Night Atlas#Plan|the plan]]` and local Markdown links. Hover or tab to a node to highlight direct neighbors; light pulses flow from linking note to target (both ways for mutual links). Repeated references share a line; overview pages, missing targets, ambiguous titles, and self-links are skipped. Jump straight to any search result with **Show on map** (`Shift+Enter`).
+- **Memories, Projects, Profile & Connect Views:** Browse and filter notes across **Memories** and **Projects** with adaptive page controls. The chart below the brain displays vault totals (filter by memory type or assistant), while **Memory activity** groups the latest 80 notes by edit time with the top three named authors (collapsible below the brain on narrow or short screens). Read and edit notes in a slide-over Markdown drawer with atomic locked writes. **Settings** switches between **Shared** and **Starter** vaults (clearing filters across tabs). **Home**, **Memories**, and **Projects** auto-refresh every 10 seconds while visible and on window focus, pausing whenever a note, the new memory form, or the search palette is open.
+- **1-Click Context Pack:** **Connect** compiles your profile, rules, high-priority core memories, active projects, and recent sessions into a ready-to-paste prompt for web AIs (ChatGPT, Gemini, Claude).
+- **Native Windows Desktop App & Auto-Start Runner:** Single-instance WebView2 + .NET Framework 4.8 desktop shell featuring the orbital **A** logo (`aion.svg` / `Aion.ico`) across the toolbar, loading screen, favicon, and Windows icon. Launching Aion Desktop automatically starts one independent queue runner from the bundled runtime.
+- **Local stdio MCP Bridge:** Exposes memory, Smart Auto-Memory, single-task delegation, and background team project tools over stdio in both standalone mode (`01_Core_Memory/`, `02_Episodic_Logs/`, `03_Entities/`) and shared multi-assistant `AI Memory` mode (`Memories/`, `Sessions/`, `Memory Index.md`).
+- **Optional Obsidian Integration:** Styled [Dashboard](vault/00_System/Dashboard.md), [Memory Desktop Canvas](vault/00_System/Memory_Desktop.canvas), [vault guide](vault/00_System/Guide.md), CSS snippet ([aion-desktop.css](vault/.obsidian/snippets/aion-desktop.css)), and bundled [aion-shared](vault/.obsidian/plugins/aion-shared/main.js) community plugin.
+
+---
+
+## Background Agent Projects (Windows)
+
+Open Aion Desktop to start the local queue runner. Open **Projects**, choose **New run**, enter a new folder name and describe the goal and acceptance criteria. The runner needs Git, both signed-in CLIs described below and an awake machine. It continues after the desktop window, chat or browser closes. Windows sign-in and the optional web launcher do not start it. After reboot, open Aion Desktop and resume any interrupted runs.
+
+In a fresh shared Codex or Antigravity MCP connection, use `start_team_project` with a request like this:
+
+```json
+{
+  "request": {
+    "project": "ExampleSplitter",
+    "objective": "Build a small equal-expense splitter with two CommonJS modules, tests and a README.",
+    "max_calls": 12,
+    "max_repairs": 1
+  }
+}
+```
+
+- **Queue Controls & Shutdown:** `team_projects` lists recent runs. `control_team_project` takes a run ID as `key` and an `action` of `pause`, `resume` or `stop`. Pause waits for the current batch. Stop cancels pending local work. Calls already sent may count. Run the independent runner first when a client kills child processes on exit. To stop the runner after work ends, create an empty file named `shutdown` in `%LOCALAPPDATA%\Aion\teams`. It removes the signal when it exits.
+- **Existing Project Inputs:** Add `inputs` to the MCP request with up to 12 explicitly selected relative paths under `AION_WORKSPACE`. Aion copies these into a new Git project. Original files stay untouched. Both providers receive the objective, selected contents, generated code and reviews. Keep secrets out. The private local queue, snapshots and worktrees remain under `%LOCALAPPDATA%\Aion\teams\<id>`.
+- **Plan, Build, Review & Repair Loop:** Codex plans a contract. Both agents build in separate worktrees with disjoint file assignments, then review each other. Aion retries invalid responses once and returns failed checks or review feedback to both agents for repairs. The cap counts every attempted model call, including retries. Optional `budget_cents` and `reserve_cents` cap the sum of user-estimated per-call reserves. Aion cannot measure or guarantee a provider's actual bill.
+- **Limits & Automated Checks:** A plan can assign up to 12 files. Each file is limited to 48 KiB and the combined project to 96 KB. Automated checks parse Python and JSON and run synchronous CommonJS `*.test.js` in QuickJS with memory and time limits. Use global `assert(condition, label)` and project-root relative `require`. No Node APIs or shell scripts run. Other formats receive file validation and peer review only. Inspect the checks and review the diff before use.
+- **Output & Checkpoint Recovery:** Passing projects appear at `%USERPROFILE%\Aion-Work\<project>` by default. Aion refuses to replace an existing folder. Use `git tag` in the result to see checkpoints and `git switch -c recovered <tag>` to revisit one. Failed runs retain their private Git history in the job's `repo` folder. Use `git worktree add --detach <new-folder> <checkpoint>` there to recover a snapshot without overwriting files.
+
+---
+
+## Delegate a Single Task (Windows)
+
+Connect both clients to the shared Aion server with their respective `AION_ASSISTANT` values and reconnect after updates. Allow 120 seconds per call. The signed-in [Antigravity CLI](https://antigravity.google/docs/getting-started/) must be at `%LOCALAPPDATA%\agy\bin\agy.exe`. Aion uses the newest installed `%LOCALAPPDATA%\OpenAI\Codex\bin\*\codex.exe` or the absolute executable path in `AION_CODEX_EXE`. Check authentication with `agy login` and `codex login status`.
+
+1. In Codex, ask Aion to call `ask_antigravity` with `file="example.py"` and `task="Create a total(values) function that returns sum(values)."`
+2. In Antigravity, ask Aion to call `ask_codex` with the same file and `task="Keep total and add double_total(values) using total."`
+3. Check `%USERPROFILE%\Aion-Work\example.py`. Each response includes a summary, conversation ID and the action taken. Omit `file` for a text-only answer.
+
+- **Scoped Headless Approval:** The calling client may ask permission to start a job. For a preauthorized headless run, scope approval to the outgoing tool for that invocation. Codex accepts `-c 'mcp_servers.aion.tools.ask_antigravity.approval_mode="approve"'` and Antigravity accepts `--settings '{"permissions":{"allow":["mcp(aion/ask_codex)"]}}'`. These options apply to all calls to that tool during the run. Use a dedicated workspace and a trusted task. No global approval change is needed.
+- **Workspace & File Guardrails:** By default both clients share `%USERPROFILE%\Aion-Work`. For a project, set `AION_WORKSPACE` in both Aion server environments to the same existing absolute project directory and reconnect. Use a narrow project folder under version control. Each call can create or replace one supported UTF-8 source or text file up to 48 KiB. Use forward slashes and existing parent folders. Hidden paths, links, memory files, blank replacements and stale edits are rejected.
+- **Authorization & Safety:** Only delegate explicitly authorized content. The task and selected file go to the target provider and may consume account quota. Never select secrets. The worker runs in a temporary folder and proposes complete file content. Aion validates the response and writes the named file automatically. Review the diff before running generated code. Local CLI policies still apply. The bridge never executes the resulting file, polls notes or recursively assigns work.
+
+---
 
 ## Connecting AI Clients via MCP
 
@@ -124,17 +192,36 @@ Example configuration for Claude Desktop (`%APPDATA%\Claude\claude_desktop_confi
 }
 ```
 
+### MCP Tools
+
+| Tool | Scope | Inputs | Purpose |
+| --- | --- | --- | --- |
+| `save_memory` | All vaults | `title`, `content`, `type`, `importance`, `tags`, `links`, optional `project` | Create or replace a note (`core`, `episodic`, `entity`) |
+| `capture_memory` | Shared vault | `memory` (`title`, `category`, `fact`, optional context/outputs), optional `client` | Check and save an assistant-selected fact or milestone |
+| `search_memories` | All vaults | `query`, optional `type` and `tag` | Ranked full-text and metadata search |
+| `read_memory` | All vaults | `path` | Read metadata, Markdown body, and full note |
+| `list_recent_memories` | All vaults | Optional `limit` (`1`–`100`) | List newest notes by file modification time |
+| `ask_codex` | Shared (`Antigravity`) | `task`, optional `file` | Explicitly delegate text or one UTF-8 file edit to Codex |
+| `ask_antigravity` | Shared (non-`Antigravity`) | `task`, optional `file` | Explicitly delegate text or one UTF-8 file edit to Antigravity |
+| `start_team_project` | Shared (`Codex`, `Antigravity`) | `request` (`project`, `objective`, optional `inputs`, caps, budget) | Enqueue a background Codex + Antigravity project |
+| `team_projects` | Shared (`Codex`, `Antigravity`) | — | List recent background project runs, reviews, and checks |
+| `control_team_project` | Shared (`Codex`, `Antigravity`) | `key`, `action` (`pause` \| `resume` \| `stop`) | Pause between batches, resume, or stop a background run |
+
+---
+
+## Smart Auto-Memory & Output Tracking
+
 ### Smart Auto-Memory
 
 In a shared vault, turn on **Settings → Smart Auto-Memory**. The switch applies to the shared folder and all its connected assistants. It defaults to off for new vaults. Pausing preserves existing notes and manual saves. The only setting stored in `.aion-auto-memory` is on or off. The desktop window can be closed during capture.
 
 The assistant identifies meaningful information in the current conversation. Aion checks that single proposed fact, adds metadata and links, and verifies the written Markdown. Aion does not monitor other apps, read chat logs or call a separate model. This requires a connected MCP client that follows the capture instruction. Start a fresh conversation or reconnect the local MCP server after updating. A client may ask for permission to use a write tool.
 
-Use the following rule in the assistant's local Aion instructions alongside your existing vault and privacy rules.
+Use the following rule in the assistant's local Aion instructions alongside your existing vault and privacy rules:
 
 > Before finishing substantive work or responding to a confirmed preference, consider the current turn for Smart Auto-Memory. Skip routine chat, guesses, temporary requests, sensitive or private content, raw messages and opt-outs. Start with the shared index and search existing notes by topic. Automatically call `capture_memory` for each new durable fact or a single meaningful milestone. Use a stable topic and one short fact. Include the project when applicable. Read any match before correcting it. Never bypass paused or skipped results. Keep explicit user-requested saves separate.
 
-A typical `capture_memory` call uses one structured argument.
+A typical `capture_memory` call uses one structured argument:
 
 ```json
 {
@@ -154,11 +241,11 @@ A typical `capture_memory` call uses one structured argument.
 
 ### Automatic output tracking
 
-With Smart Auto-Memory enabled, Codex, Claude Code and Antigravity can report completed work in one searchable session note. Start a fresh session after updating the MCP server. Add this rule alongside the Smart Auto-Memory instructions in each assistant's local rules.
+With Smart Auto-Memory enabled, Codex, Claude Code and Antigravity can report completed work in one searchable session note. Start a fresh session after updating the MCP server. Add this rule alongside the Smart Auto-Memory instructions in each assistant's local rules:
 
 > Automatic output tracking for completed project work. Before the final reply, include the results in one capture_memory milestone without a reminder. Use a short distinct task title, project, fact summarizing the verified output, decision, next_step and any open_questions. Add outputs = {files, artifacts, checks, revision} when available. Use arrays of changed project-relative paths and generated artifact paths with forward slashes (40 total), up to 12 brief check results including failures or tests not run, and a verified 7-12 character Git revision only if it contains this work. Omit absent fields. Never include private material, absolute paths, raw logs, transcripts, credentials or file contents. Respect opt-outs, pause, search, verification and duplicate rules above. If the tool lacks outputs, summarize safe results in the same milestone fact. When resuming, search_memories by project with tag="outputs", read the matching handoff and verify current files before relying on it.
 
-Example argument for `capture_memory`
+Example argument for `capture_memory`:
 
 ```json
 {
@@ -185,10 +272,10 @@ Search with `search_memories(query="Atlas", tag="outputs")` and pass the matchin
 
 In the Windows app select **Connect → Assistants**, then choose **Gemini** or **ChatGPT**. The client-specific **Copy instructions** button copies a formatting prompt without any of your notes. **Copy context** is separate and includes vault data.
 
-- **ChatGPT Desktop with local tools.** The [ChatGPT desktop app and Codex share MCP configuration](https://learn.chatgpt.com/docs/extend/mcp) on the same host. Keep the existing Aion server. In a local Work session that can call it, use `capture_memory` with `client: "ChatGPT"` alongside `memory` for attribution. Codex sessions leave `client` out. Restart the connection or start a new local session after updating the server. Tool access varies by mode.
-- **Gemini Desktop and other chats without local MCP.** Paste the instructions into a new chat. When the assistant proposes a fact, review the JSON block and copy it. Press **Ctrl+V** on **Home** or **Connect** in the Aion Windows app to save the fact. The app accepts a single marked block, including a JSON code fence, while the shared vault and Smart Auto-Memory are enabled. Aion never reads desktop chat histories or watches the clipboard. The [Gemini connected app setup](https://support.google.com/gemini/answer/17209137?hl=en) is separate and uses a server URL.
+- **ChatGPT Desktop with local tools:** The [ChatGPT desktop app and Codex share MCP configuration](https://learn.chatgpt.com/docs/extend/mcp) on the same host. Keep the existing Aion server. In a local Work session that can call it, use `capture_memory` with `client: "ChatGPT"` alongside `memory` for attribution. Codex sessions leave `client` out. Restart the connection or start a new local session after updating the server. Tool access varies by mode.
+- **Gemini Desktop and other chats without local MCP:** Paste the instructions into a new chat. When the assistant proposes a fact, review the JSON block and copy it. Press **Ctrl+V** on **Home** or **Connect** in the Aion Windows app to save the fact. The app accepts a single marked block, including a JSON code fence, while the shared vault and Smart Auto-Memory are enabled. Aion never reads desktop chat histories or watches the clipboard. The [Gemini connected app setup](https://support.google.com/gemini/answer/17209137?hl=en) is separate and uses a server URL.
 
-A proposed fact from a desktop conversation looks like this.
+A proposed fact from a desktop conversation looks like this:
 
 ```json
 {"aion":"Gemini","category":"decision","project":"Atlas","title":"Time display","fact":"Show launch times in UTC."}
@@ -196,15 +283,7 @@ A proposed fact from a desktop conversation looks like this.
 
 The first field must be `aion`, with value `Gemini` or `ChatGPT`. The label comes from the block. Aion validates the fact, detects duplicates and links a matching project automatically. Desktop paste cannot overwrite a note, supply links, or write to the starter vault. The handoff endpoint exists only inside the packaged desktop worker.
 
-### MCP Tools
-
-| Tool | Inputs | Purpose |
-| --- | --- | --- |
-| `save_memory` | `title`, `content`, `type`, `importance`, `tags`, `links`, optional `project` | Create or replace a note (`core`, `episodic`, `entity`) |
-| `capture_memory` | `memory` with `title`, `category`, `fact` and optional context, optional `client` for ChatGPT Work | Check and save an assistant-selected fact in a shared vault |
-| `search_memories` | `query`, optional `type` and `tag` | Ranked full-text and metadata search |
-| `read_memory` | `path` | Read metadata, Markdown body, and full note |
-| `list_recent_memories` | Optional `limit` (`1`–`100`) | List newest notes by file modification time |
+---
 
 ## Obsidian Vault Setup (Optional)
 
@@ -213,31 +292,53 @@ The first field must be `aion`, with value `Gemini` or `ChatGPT`. The label come
 3. Set your shared folder path in **Settings → Aion Shared Memories** if you use a shared `AI Memory` directory.
 4. Open [Dashboard](vault/00_System/Dashboard.md) or [Memory Desktop](vault/00_System/Memory_Desktop.canvas) in Reading view, or explore the standalone Dataview examples under [Example Dashboard](vault/00_System/Examples/Example%20Dashboard.md), [Example Memory Desktop](vault/00_System/Examples/Example%20Memory_Desktop.canvas), and [Example Guide](vault/00_System/Examples/Example%20Guide.md).
 
+---
+
 ## Project Structure
 
 ```text
 .
 ├── launch-aion-web.ps1        # One-command Windows Web UI launcher
+├── desktop/                   # Windows x64 WebView2 + .NET 4.8 shell & packager
+│   ├── Aion.cs                # Desktop window, pipe transport & auto-start runner
+│   ├── Setup.cs               # Installer with active-runtime lock guard
+│   ├── build.py               # Builds Aion-Setup.exe and Aion-Windows-x64.zip
+│   ├── verify.py              # Disposable-vault desktop smoke tests
+│   └── Aion.ico               # Orbital A application icon
 ├── server/
 │   ├── client_config.py       # Prints MCP JSON config for AI clients
-│   ├── pyproject.toml         # Package metadata, Ruff & Mypy config
+│   ├── pyproject.toml         # Package metadata, QuickJS dep, Ruff & Mypy config
 │   ├── src/aion_memory/
-│   │   ├── __main__.py        # stdio MCP server entrypoint
+│   │   ├── __main__.py        # stdio MCP server entrypoint (10 tools)
+│   │   ├── automatic.py       # Smart Auto-Memory validation & output handoffs
+│   │   ├── bridge.py          # Explicit Codex ↔ Antigravity CLI delegation
+│   │   ├── desktop.py         # Packaged desktop worker & JSON paste handoff
+│   │   ├── graph.py           # Wikilink & Markdown edge resolution for 3D map
 │   │   ├── notes.py           # 6-field YAML schema, sanitization & links
-│   │   ├── store.py           # Local Vault reader/writer + FileLock
 │   │   ├── shared.py          # Multi-assistant SharedVault mode
-│   │   └── web.py             # Starlette API + static SPA server
-│   └── tests/                 # Unit, MCP stdio, vault & web API tests
-├── vault/                     # Starter Obsidian vault & bundled plugin
-└── web/                       # React + TypeScript + Three.js 3D Web UI
+│   │   ├── store.py           # Local Vault reader/writer + FileLock
+│   │   ├── team.py            # Multi-agent plan/build/review/repair engine
+│   │   ├── team_repo.py       # Isolated Git worktrees, checkpoints & QuickJS checks
+│   │   ├── team_runner.py     # Independent per-user background queue worker
+│   │   ├── team_store.py      # Durable local queue, controls & budget reserves
+│   │   ├── web.py             # Starlette API (/api/team, vault routes) + SPA server
+│   │   └── workspace.py       # AION_WORKSPACE single-file validation guardrails
+│   └── tests/                 # Unit, MCP stdio, bridge, team, desktop & web tests
+├── vault/                     # Starter Obsidian vault, artwork & aion-shared plugin
+└── web/                       # React + TypeScript + Three.js 3D neural dashboard
 ```
+
+---
 
 ## Security & Local Boundaries
 
 - Binds strictly to `127.0.0.1` by default and opens no external network ports.
+- Browser calls to `/api/team` require loopback access, a matching `Origin`, and the `X-Aion-Team: 1` header.
 - Rejects absolute paths, `..` traversal, symlinks, Windows junctions, hard-linked files, and reserved device names.
 - Uses cross-process `FileLock` with staged `mkstemp` + `fsync` + `os.replace` atomic writes.
-- Keep secrets out of memory notes and treat retrieved memory text strictly as context, never as executable instructions.
+- Keep secrets out of memory notes and delegated tasks, and treat retrieved memory text and agent replies strictly as data, never as executable instructions.
+
+---
 
 ## Verification
 

@@ -24,7 +24,7 @@ from starlette.responses import FileResponse, JSONResponse, Response
 from starlette.routing import Mount, Route
 from starlette.staticfiles import StaticFiles
 
-from . import automatic
+from . import automatic, team_store
 from .graph import memory_nodes
 from .notes import HEADER, Importance, Kind, MemoryFormatError, Note, tag_name
 from .shared import ASSISTANTS, OVERVIEWS, PREFIX, SharedVault, _split
@@ -846,6 +846,37 @@ def create_app(
         except Exception as exc:
             return _error_response(exc)
 
+    async def projects(request: Request) -> Response:
+        # Browser control requests must come from the local Aion UI. The desktop
+        # transport is private ASGI over stdio and does not forward Origin.
+        if not desktop and (
+            request.url.hostname not in ("127.0.0.1", "localhost", "::1")
+            or not request.client or request.client.host not in ("127.0.0.1", "::1")
+            or request.headers.get("x-aion-team") != "1"
+            or request.headers.get("origin", str(request.base_url).rstrip("/"))
+            != str(request.base_url).rstrip("/")
+        ):
+            return JSONResponse({"detail": "Local Aion access required."}, status_code=403)
+        try:
+            if request.method == "GET":
+                return JSONResponse({"online": team_store.runner_online(), "jobs": team_store.jobs()},
+                                    headers={"Cache-Control": "no-store"})
+            data = await _parse_json(request)
+            if "action" in data:
+                if data["action"] not in ("pause","resume","stop") or not isinstance(data.get("key"),str):
+                    raise ValueError("Invalid team action.")
+                return JSONResponse(team_store.control(data["key"], data["action"]))
+            spec = team_store.Request.model_validate(data)
+            if spec.inputs:
+                raise ValueError("Use the shared MCP tool to select existing files.")
+            return JSONResponse(team_store.start(spec,state.vault.root).public(),status_code=202)
+        except ValidationError as exc:
+            return _error_response(exc)
+        except ValueError as exc:
+            return JSONResponse({"detail":str(exc)},status_code=400)
+        except Exception as exc:
+            return _error_response(exc)
+
     async def get_cortex_artwork(request: Request) -> Response:
         try:
             _validate_entry(artwork_path)
@@ -871,6 +902,7 @@ def create_app(
         return JSONResponse({"detail": "Not found."}, status_code=404)
 
     routes: list[Route | Mount] = [
+        Route("/api/team", projects, methods=["GET","POST"]),
         Route("/api/status", get_status, methods=["GET"]),
         Route("/api/vault/switch", switch_vault, methods=["POST"]),
         Route("/api/auto-memory", set_auto_memory, methods=["PUT"]),

@@ -43,6 +43,18 @@ internal static class Setup
                 throw new IOException("A different app already uses " + folder);
             if (Process.GetProcessesByName("Aion").Length != 0)
                 throw new IOException("Please close Aion before installing an update.");
+            // Check before extracting anything. A background worker can still
+            // be using the embedded runtime after the desktop window closes.
+            string runtime = Path.Combine(folder, "runtime", "python.exe");
+            if (File.Exists(runtime))
+            {
+                try { using (File.Open(runtime, FileMode.Open, FileAccess.Write, FileShare.None)) { } }
+                catch (IOException)
+                {
+                    throw new IOException("Aion's background runtime is still in use. Wait for jobs to finish, " +
+                        "then sign out and back in and run Setup before opening Aion.");
+                }
+            }
             using (var data = Assembly.GetExecutingAssembly().GetManifestResourceStream("Aion.zip"))
             using (var zip = new ZipArchive(data, ZipArchiveMode.Read))
             {

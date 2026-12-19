@@ -2,6 +2,7 @@ import { Folder, Plus } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import type { MemorySummaryItem } from '../types';
 import { NoteList } from './NoteList';
+import { TeamProjects } from './TeamProjects';
 
 interface ProjectsViewProps {
   memories: MemorySummaryItem[];
@@ -46,6 +47,7 @@ export function ProjectsView({ memories, onOpenNote, onQuickCreate }: ProjectsVi
           <span>Add project note</span>
         </button>
       </div>
+      <TeamProjects />
       {!items ? (
         <div className="panel empty-state">Add a project name to a note to see it here.</div>
       ) : (

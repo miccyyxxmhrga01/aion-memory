@@ -13,6 +13,7 @@ dependencies = [
   "pydantic>=2.12,<3",
   "PyYAML>=6.0.2,<7",
   "filelock>=3.20,<4",
+  "quickjs-ng==0.18.0.2",
 ]
 
 [project.optional-dependencies]

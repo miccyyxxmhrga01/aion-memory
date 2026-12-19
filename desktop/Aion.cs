@@ -187,6 +187,14 @@ internal sealed class MainWindow : Form
                     Process.Start(new ProcessStartInfo(url.AbsoluteUri) { UseShellExecute = true });
             };
             core.Navigate(Origin + "/index.html");
+            // Start only from the desktop window. The runner owns a per-user
+            // lock and outlives the window so queued work can finish.
+            var appDir = AppDomain.CurrentDomain.BaseDirectory;
+            var runner = new ProcessStartInfo(Path.Combine(appDir, "runtime", "python.exe"),
+                                              "-I -B -m aion_memory.team_runner") {
+                WorkingDirectory = appDir, UseShellExecute = false, CreateNoWindow = true
+            };
+            using (Process.Start(runner)) { }
             view.Focus();
         }
         catch (Exception ex)

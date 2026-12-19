@@ -19,6 +19,7 @@ SDK = CACHE / "sdk"
 NET = SDK / "lib/net462"
 CSC = Path(os.environ["WINDIR"]) / "Microsoft.NET/Framework64/v4.0.30319/csc.exe"
 REQUIREMENTS = [
+    "quickjs-ng==0.18.0.2",
     "mcp==2.3.0", "filelock==3.32.7", "PyYAML==6.0.5", "pydantic==2.14.4",
     "httpx2==2.18.1", "starlette==1.10.0", "uvicorn==0.58.0",
 ]
