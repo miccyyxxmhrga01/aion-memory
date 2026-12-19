@@ -3,6 +3,7 @@
 import asyncio
 import json
 import os
+import re
 import tempfile
 from pathlib import Path
 from typing import Literal
@@ -55,6 +56,63 @@ def executable(agent: Agent) -> Path:
     if newest is None:
         raise ValueError("Set AION_CODEX_EXE to the installed Codex executable.")
     return newest
+
+
+_LOCAL_PATH = re.compile(r"[A-Za-z]:\\|/(?:Users|home|tmp|var)/")
+
+
+def _clean_detail(raw: str) -> str | None:
+    cleaned = "".join(ch if ch.isprintable() else " " for ch in raw)
+    cleaned = " ".join(cleaned.split())
+    if not cleaned or _LOCAL_PATH.search(cleaned):
+        return None
+    return cleaned[:217] + "..." if len(cleaned) > 220 else cleaned
+
+
+def _failure_detail(agent: Agent, output: bytes, err: bytes) -> str | None:
+    message: str | None = None
+    for line in output.splitlines():
+        try:
+            event = json.loads(line)
+        except (ValueError, UnicodeDecodeError):
+            continue
+        if not isinstance(event, dict):
+            continue
+        if agent == "Codex":
+            kind = event.get("type")
+            error = event.get("error")
+            if (
+                kind == "turn.failed"
+                and isinstance(error, dict)
+                and isinstance(error.get("message"), str)
+            ):
+                message = error["message"]
+            elif kind == "error" and isinstance(event.get("message"), str):
+                message = event["message"]
+        else:
+            evt = event.get("event")
+            if evt == "error":
+                candidate = event.get("message") or event.get("error")
+                if isinstance(candidate, str):
+                    message = candidate
+            elif evt == "result" and isinstance(event.get("result"), dict):
+                result = event["result"]
+                if result.get("status") != "SUCCESS":
+                    candidate = result.get("error") or result.get("message")
+                    if isinstance(candidate, str):
+                        message = candidate
+    if message is not None:
+        detail = _clean_detail(message)
+        if detail:
+            return detail
+    for err_line in reversed(err.decode("utf-8", errors="replace").splitlines()):
+        stripped = err_line.strip()
+        if not stripped or stripped.startswith(("WARNING:", "- ")):
+            continue
+        detail = _clean_detail(stripped)
+        if detail:
+            return detail
+    return None
 
 
 def parse_reply(agent: Agent, output: bytes) -> AgentReply:
@@ -145,7 +203,7 @@ async def invoke(
             cwd=cwd,
             stdin=asyncio.subprocess.PIPE,
             stdout=asyncio.subprocess.PIPE,
-            stderr=asyncio.subprocess.DEVNULL,
+            stderr=asyncio.subprocess.PIPE,
             env={
                 k: v
                 for k, v in os.environ.items()
@@ -155,7 +213,9 @@ async def invoke(
     except OSError as exc:
         raise ValueError(f"Could not launch {agent}. Check the CLI installation.") from exc
     try:
-        output, _ = await asyncio.wait_for(process.communicate(payload.encode()), timeout=195 if response_type else 105)
+        output, err = await asyncio.wait_for(
+            process.communicate(payload.encode()), timeout=195 if response_type else 105
+        )
     except (TimeoutError, asyncio.CancelledError) as exc:
         if process.returncode is None:
             process.kill()
@@ -164,6 +224,9 @@ async def invoke(
             raise
         raise ValueError(f"{agent} timed out.") from exc
     if process.returncode:
+        detail = _failure_detail(agent, output, err or b"")
+        if detail:
+            raise ValueError(f"{agent} exited with code {process.returncode}: {detail}")
         raise ValueError(
             f"{agent} exited with code {process.returncode}. Check CLI login and quota."
         )

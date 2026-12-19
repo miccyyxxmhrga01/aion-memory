@@ -408,3 +408,43 @@ async def exchange_outputs(shared: SharedVault) -> None:
 
 def test_output_exchange_over_stdio(shared: SharedVault) -> None:
     asyncio.run(exchange_outputs(shared))
+
+
+def test_benign_technical_terms_and_length_feedback(shared: SharedVault) -> None:
+    set_enabled(shared, True)
+    slug = capture(
+        shared,
+        Candidate(
+            title="Delegation architecture",
+            category="decision",
+            project="Aion",
+            fact="Use bidirectional-single-file-delegation for Codex -> Antigravity edits >= 10 lines with {files, checks}.",
+        ),
+    )
+    assert slug.status == "created"
+
+    long_ok = "Verified dashboard build and memory link checks across modules. " * 8
+    assert 450 < len(long_ok.strip()) <= 600
+    milestone = capture(
+        shared,
+        Candidate(
+            title="Release readiness check",
+            category="milestone",
+            project="Aion",
+            fact=long_ok.strip(),
+            decision="Keep local checks strict.",
+            next_step="Tag the next release.",
+        ),
+    )
+    assert milestone.status == "created"
+
+    for unsafe in (
+        "Inject <script>alert(1)</script> in header",
+        'Dump {"secret_field": "val"} directly',
+        "Token AbcDef1234567890GhIjKlMnOpQrStUv leaked",
+    ):
+        assert capture(shared, PREFERENCE.model_copy(update={"fact": unsafe})).status == "skipped"
+
+    too_long = capture(shared, PREFERENCE.model_copy(update={"fact": "word " * 130}))
+    assert too_long.status == "skipped"
+    assert too_long.reason and "under 600" in too_long.reason

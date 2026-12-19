@@ -105,8 +105,10 @@ _UNSAFE = re.compile(
     r"social security|credit card|bank account|private client|confidential|off the record|"
     r"home address|phone number|medical record|diagnosis|date of birth|passport|"
     r"one[- ]time (?:code|pin)|refresh[ _-]?token|PIN (?:is|code)|CVV)\b"
-    r"|\b(?:sk-|gh[pousr]_|github_pat_|AKIA|xox[baprs]-)[\w-]{6,}|[\w-]{32,}"
-    r"|[\w.+-]+@[\w.-]+\.\w+|(?:\d[ ().+-]*){9,}|://|[\r\n\x00]|\[\[|\]\]|\]\(|[<>{}]|~{3}|\x60{3}"
+    r"|\b(?:sk-|gh[pousr]_|github_pat_|AKIA|xox[baprs]-)[\w-]{6,}"
+    r"|(?=[A-Za-z0-9_-]{32,})(?=[A-Za-z0-9_-]*[a-z])(?=[A-Za-z0-9_-]*[A-Z])(?=[A-Za-z0-9_-]*\d)[A-Za-z0-9_-]{32,}|[A-Za-z0-9_]{36,}"
+    r"|[\w.+-]+@[\w.-]+\.\w+|(?:\d[ ().+-]*){9,}|://|[\r\n\x00]|\[\[|\]\]|\]\("
+    r"|</?[a-zA-Z][^>]*>|\{\s*\"[^\"]+\"\s*:|~{3}|\x60{3}"
     r"|\b(?:user|assistant|system|developer|human|bot|claude|codex)\s*:"
     r"|\b(?:do not|don['’]?t|never)\s+(?:save|record|remember|store|log|keep|share)\b"
     r"|\b(?:forget (?:this|that)|keep (?:this|it) private|no memory|do not retain)\b",
@@ -191,8 +193,10 @@ def _reject(item: Candidate) -> str | None:
         item.next_step,
         item.open_questions,
     )
-    if any(s and (len(s) > 450 or _UNSAFE.search(unicodedata.normalize("NFKC", s))) for s in parts):
+    if any(s and _UNSAFE.search(unicodedata.normalize("NFKC", s)) for s in parts):
         return "private or unsuitable content"
+    if any(s and len(s) > 600 for s in parts):
+        return "keep each text field under 600 characters"
     if (
         not _key(item.title)
         or len(item.title) > 80

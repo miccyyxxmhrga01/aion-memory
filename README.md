@@ -16,6 +16,7 @@
 [![windows](https://img.shields.io/badge/Windows-x64%20WebView2-22d3ee?style=flat-square&labelColor=0f172a)](desktop/Aion.cs)
 [![agents](https://img.shields.io/badge/Agents-Codex%20%E2%86%94%20Antigravity%20%7C%20Claude%20%7C%20ChatGPT%20%7C%20Gemini-f59e0b?style=flat-square&labelColor=0f172a)](server/src/aion_memory/bridge.py)
 [![storage](https://img.shields.io/badge/Storage-Plain%20UTF--8%20Markdown-10b981?style=flat-square&logo=markdown&logoColor=white&labelColor=0f172a)](server/src/aion_memory/store.py)
+[![license](https://img.shields.io/badge/license-MIT-22c55e?style=flat-square&labelColor=0f172a)](LICENSE)
 [![security](https://img.shields.io/badge/Security-127.0.0.1%20Local--Only-1d4ed8?style=flat-square&labelColor=0f172a)](#security--local-boundaries)
 
 [Quick Start](#quick-start) · [Features](#features) · [Background Agent Projects](#background-agent-projects-windows) · [Single-Task Delegation](#delegate-a-single-task-windows) · [Smart Auto-Memory](#smart-auto-memory--output-tracking) · [MCP Tools](#mcp-tools) · [Obsidian Setup](#obsidian-vault-setup-optional) · [Security](#security--local-boundaries)
@@ -36,7 +37,7 @@
 </div>
 
 <p align="center">
-  <img src="vault/00_System/Aion%20cortex.png" alt="Aion Memory — 3D Neural Cortex Preview" width="420" />
+  <img src="docs/aion-preview.png" alt="Aion Memory — 3D Neural Galaxy Dashboard Preview" width="100%" />
 </p>
 
 ## Quick Start
@@ -298,7 +299,10 @@ The first field must be `aion`, with value `Gemini` or `ChatGPT`. The label come
 
 ```text
 .
+├── LICENSE                    # MIT License
 ├── launch-aion-web.ps1        # One-command Windows Web UI launcher
+├── docs/
+│   └── aion-preview.png       # Live 3D neural galaxy dashboard screenshot (Starter vault)
 ├── desktop/                   # Windows x64 WebView2 + .NET 4.8 shell & packager
 │   ├── Aion.cs                # Desktop window, pipe transport & auto-start runner
 │   ├── Setup.cs               # Installer with active-runtime lock guard

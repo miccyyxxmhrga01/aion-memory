@@ -59,6 +59,38 @@ def test_dispatch(root: Path, agent: Agent) -> None:
             asyncio.run(dispatch("test", agent))
 
 
+def test_failure_detail_surfaces_clean_errors(root: Path) -> None:
+    codex_out = (
+        b'{"type":"turn.failed","error":{"message":"You hit your usage limit. Try again later."}}'
+    )
+    child = Mock(returncode=1, communicate=AsyncMock(return_value=(codex_out, b"")))
+    with patch("asyncio.create_subprocess_exec", return_value=child):
+        with pytest.raises(ValueError, match="usage limit"):
+            asyncio.run(dispatch("hi", "Codex"))
+
+    agy_out = b'{"event":"error","message":"Authentication expired."}'
+    child = Mock(returncode=1, communicate=AsyncMock(return_value=(agy_out, b"")))
+    with patch("asyncio.create_subprocess_exec", return_value=child):
+        with pytest.raises(ValueError, match="Authentication expired"):
+            asyncio.run(dispatch("hi", "Antigravity"))
+
+    stderr_noise = (
+        b"WARNING: interactive approval disabled\n"
+        b"- ignore this bullet\n"
+        b"Network unreachable\n"
+    )
+    child = Mock(returncode=1, communicate=AsyncMock(return_value=(b"", stderr_noise)))
+    with patch("asyncio.create_subprocess_exec", return_value=child):
+        with pytest.raises(ValueError, match="Network unreachable"):
+            asyncio.run(dispatch("hi", "Codex"))
+
+    stderr_path = rb"Error reading C:\Users\secret\file.py"
+    child = Mock(returncode=1, communicate=AsyncMock(return_value=(b"", stderr_path)))
+    with patch("asyncio.create_subprocess_exec", return_value=child):
+        with pytest.raises(ValueError, match="Check CLI login and quota"):
+            asyncio.run(dispatch("hi", "Codex"))
+
+
 @pytest.mark.parametrize(
     "name",
     [
