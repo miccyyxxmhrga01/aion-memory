@@ -4,7 +4,7 @@
 
 # Aion Memory
 
-**Local-First 3D Neural Memory Hub, Windows Desktop App & Multi-Agent MCP Bridge**
+**One Markdown memory for your AI assistants, with a 3D map and answers you can trace to the source.**
 
 [![version](https://img.shields.io/badge/version-v1.0.0-38bdf8?style=flat-square&labelColor=0f172a)](server/pyproject.toml)
 [![python](https://img.shields.io/badge/python-3.11%2B-3b82f6?style=flat-square&logo=python&logoColor=white&labelColor=0f172a)](server/pyproject.toml)
@@ -19,22 +19,15 @@
 [![license](https://img.shields.io/badge/license-MIT-22c55e?style=flat-square&labelColor=0f172a)](LICENSE)
 [![security](https://img.shields.io/badge/Security-127.0.0.1%20Local--Only-1d4ed8?style=flat-square&labelColor=0f172a)](#security--local-boundaries)
 
-[Quick Start](#quick-start) · [Features](#features) · [Background Agent Projects](#background-agent-projects-windows) · [Single-Task Delegation](#delegate-a-single-task-windows) · [Smart Auto-Memory](#smart-auto-memory--output-tracking) · [MCP Tools](#mcp-tools) · [Obsidian Setup](#obsidian-vault-setup-optional) · [Security](#security--local-boundaries)
+[Quick Start](#quick-start) · [Features](#features) · [Search](#local-discovery) · [Project files](#project-files) · [MCP tools](#mcp-tools) · [Auto-memory](#smart-auto-memory--output-tracking) · [Agent projects](#background-agent-projects-windows) · [Obsidian](#obsidian-vault-setup-optional) · [Verification](#verification)
 
 </div>
 
 ---
 
-**Aion Memory** is a local-first Markdown memory hub for **Claude, ChatGPT, Codex, Antigravity, and Gemini**. It unites an interactive **3D brain, spinal cord and nerve threads**, a native **Windows x64 desktop app**, a **local stdio MCP server** with **Smart Auto-Memory** and **Output Tracking**, **bidirectional Codex ↔ Antigravity delegation**, **autonomous multi-agent background projects**, and an optional **Obsidian vault + `aion-shared` plugin**. Shared memories stay in UTF-8 Markdown. The optional [Sources archive](docs/sources.md) keeps imported text in a separate local SQLite database.
+**Aion Memory** lets Claude, ChatGPT, Codex, Antigravity and Gemini share project decisions, preferences and session handoffs through the Model Context Protocol (MCP). Your notes live in local UTF-8 Markdown files that you can open in Obsidian or any text editor.
 
-<div align="center">
-
-| 3D Memory Map | Multi-Agent Teams | Smart Auto-Memory | Windows App & Obsidian |
-| :---: | :---: | :---: | :---: |
-| **Live Vault Map** | **Codex ↔ Antigravity** | **Cross-AI Continuity** | **100% Local-First** |
-| Adaptive node scaling · Map zoom · Directed link pulses · Floating nerve threads | Background queue · Isolated Git worktrees · Sandboxed QuickJS tests · Single-file delegation | Confirmed facts & milestones · Output handoffs (`outputs` tag) · Gemini & ChatGPT desktop paste | WebView2 installer & portable ZIP · Auto-start queue runner · Plain UTF-8 Markdown · `aion-shared` plugin |
-
-</div>
+Ask **“What did we decide about startup?”** to find the relevant passages. Open a citation at its original line, follow related notes on the 3D map, or read the latest handoff in an automatically updated [project file](#project-files). Imported conversations and documents stay in a separate local [Sources archive](docs/sources.md).
 
 <p align="center">
   <img src="docs/aion-threads.png" alt="Aion Memory — 3D Memory Map Dashboard Preview" width="100%" />
@@ -44,7 +37,9 @@
 
 ### Windows desktop app
 
-Run **Aion-Setup.exe** to install Aion for your Windows account. Launch it from the Desktop or Start menu. If prompted, choose the **AI Memory** folder containing `Memory Index.md`, `Memories` and `Sessions`, or select an existing starter vault. Keep your Markdown files in their original location.
+Run **Aion-Setup.exe** to install Aion for your Windows account. If you cloned this repository, [build the installer](#build-and-verify-the-windows-app) or [run from source](#run-from-source).
+
+Launch Aion from the Desktop or Start menu. If prompted, choose the **AI Memory** folder containing `Memory Index.md`, `Memories` and `Sessions`, or select the [starter vault](vault/). To try search by meaning, [install the optional local model](#local-discovery).
 
 The Windows x64 app uses Microsoft Edge WebView2 and .NET Framework 4.8. It includes the dashboard, fonts and a private Python runtime. The app talks to its backend through process pipes. You can close and reopen Aion without opening a terminal, starting the web server or using port 8787. Opening the shortcut again brings the existing window forward, and launching Aion Desktop starts one independent background queue runner for **Projects**.
 
@@ -55,7 +50,7 @@ The Windows x64 app uses Microsoft Edge WebView2 and .NET Framework 4.8. It incl
 
 ### Run from source
 
-**Prerequisites:** **Python 3.11+** and **Node.js 20+** with npm (to build the 3D Web UI).
+Use Python 3.11 or later and Node.js 20 or later with npm. Run the commands from the repository root.
 
 **1. Install the Python backend**
 
@@ -77,23 +72,31 @@ python3 -m venv .venv
 
 ```powershell
 cd web
-npm install
+npm ci
 npm run build
 cd ..
 ```
 
 **3. Launch the Web UI**
 
-Run the launcher script on Windows:
+On Windows, run the launcher script.
 
 ```powershell
 .\launch-aion-web.ps1
 ```
 
-Or start the local web server directly on any OS and open `http://127.0.0.1:8787`:
+To try the included starter vault, start the server directly and open [the dashboard](http://127.0.0.1:8787). Replace the vault path with your own folder when you are ready.
+
+**Windows PowerShell**
 
 ```powershell
-.\.venv\Scripts\python.exe -m aion_memory.web --host 127.0.0.1 --port 8787
+.\.venv\Scripts\python.exe -m aion_memory.web --vault .\vault
+```
+
+**macOS or Linux**
+
+```sh
+./.venv/bin/python -m aion_memory.web --vault ./vault
 ```
 
 ### Build and verify the Windows app
@@ -219,20 +222,65 @@ Example configuration for Claude Desktop (`%APPDATA%\Claude\claude_desktop_confi
 
 ## Local discovery
 
-Ask a connected assistant to use `ask_aion` with `{"question":{"query":"What did we decide about startup?"}}`. Results quote the matching passages and cite their notes. `related_memories` suggests connections without editing Markdown. `memory_insights` rebuilds project summaries from current notes on each request.
+Open **Ask Aion** on the dashboard or call `ask_aion` from a connected assistant. To search for a decision in a project called Atlas, use the following MCP arguments.
 
-The Windows package includes the inference runtime. Run the following once per account to install or repair the [Potion 8M model](https://huggingface.co/minishlab/potion-base-8M) for offline search by meaning. The download checks the pinned file digests. The search tools never download weights or send notes to a model service. Without the model, discovery uses word matches. The standard `search_memories` tool keeps its all-words matching behavior.
+```json
+{
+  "question": {
+    "query": "What did we decide about startup?",
+    "project": "Atlas",
+    "tag": "decision",
+    "mode": "hybrid",
+    "limit": 3
+  }
+}
+```
+
+Omit `project` or `tag` to broaden the search. Each result quotes a passage and includes its file path and one-based Markdown line number. Long lines use overlapping excerpts to keep words intact. If no passage qualifies, Aion returns `no_evidence`.
+
+| To find | Use |
+| --- | --- |
+| An idea expressed in different words | `ask_aion` in hybrid mode with the local model installed |
+| Passages using only word matches | `ask_aion` with `"mode": "keyword"` |
+| Notes containing every search term | `search_memories` |
+| Links, backlinks and suggested connections | `related_memories` |
+| Project summaries, recurring topics and activity | `memory_insights` |
+
+**Tags work across the dashboard and MCP.** Search includes tags written in Markdown, accepted suggestions and automatic rules. Pending suggestions stay out of results. Undoing an accepted suggestion removes its contribution without rewriting the note.
+
+### Enable search by meaning
+
+The Windows app includes the inference runtime. Choose **one** command below to install or repair the optional [Potion 8M model](https://huggingface.co/minishlab/potion-base-8M). Setup verifies the downloaded files. Searches run locally and fall back to keyword mode if the model is unavailable. Check the response’s `mode` field to see which method ran.
 
 ```powershell
+# Installed Windows app
 & "$env:LOCALAPPDATA\Programs\Aion\runtime\python.exe" -m aion_memory.embeddings
-# From a source checkout with the backend installed
+
+# Windows source checkout
 .\.venv\Scripts\python.exe -m aion_memory.embeddings
 ```
+
+```sh
+# macOS or Linux source checkout
+./.venv/bin/python -m aion_memory.embeddings
+```
+
+### Imports and history
 
 See the [backend guide](docs/discovery.md) for API examples, local history and reviewed file imports. Open **Home → Tools** in Aion Desktop for these controls.
 
 - **Import** lets you preview a local document or supported chat export, select the source excerpt, and approve one fact for Shared memory. Saving requires Smart Auto-Memory. Closing the preview discards it.
 - **Version history** lets you enable local copies for the selected vault, compare a prior version with the current note, restore it, or clear its history. You can also open it from the note drawer. History is off by default and copies are unencrypted.
+
+## Project files
+
+Aion maintains a Markdown summary for each project in **`Aion Projects/`** inside the active vault. Open the file in Obsidian to see the latest handoff, decisions and supporting notes. Each excerpt has a source link and line number. These summaries stay outside the indexed memory folders, so they add no duplicate search results or map nodes.
+
+1. Assign a note to a project using its `project` property or a tag such as `project/atlas`.
+2. Save the note in Aion to update the file. For edits made in another editor, refresh **Organize** or let the desktop map refresh.
+3. Edit the linked source to keep the summary current. If you edit the generated file directly, Aion preserves your version and stops updating that path. Rename your copy and reopen **Organize** to regenerate it.
+
+The [Organize guide](docs/organize.md) explains how project membership, virtual folders, tagging rules and review history work.
 
 ## Smart Auto-Memory & Output Tracking
 
@@ -326,7 +374,10 @@ The first field must be `aion`, with value `Gemini` or `ChatGPT`. The label come
 ├── LICENSE                    # MIT License
 ├── launch-aion-web.ps1        # One-command Windows Web UI launcher
 ├── docs/
-│   └── aion-threads.png       # 3D dashboard preview with sample memories
+│   ├── aion-threads.png       # 3D dashboard preview with sample memories
+│   ├── discovery.md           # Search, imports and note history
+│   ├── organize.md            # Project files, tags and review
+│   └── sources.md             # Local archive and source connectors
 ├── desktop/                   # Windows x64 WebView2 + .NET 4.8 shell & packager
 │   ├── Aion.cs                # Desktop window, pipe transport & auto-start runner
 │   ├── Setup.cs               # Installer with active-runtime lock guard
@@ -339,7 +390,10 @@ The first field must be `aion`, with value `Gemini` or `ChatGPT`. The label come
 │   ├── src/aion_memory/
 │   │   ├── __main__.py        # stdio MCP tools, depending on the client
 │   │   ├── embeddings.py      # Offline model setup and passage similarity
-│   │   ├── knowledge.py       # Cited passages, suggestions and insights
+│   │   ├── knowledge.py       # Parsed-note index, cited passages and insights
+│   │   ├── organize.py        # Virtual labels and review decisions
+│   │   ├── organize_pages.py  # Cited project and topic views
+│   │   ├── project_files.py   # Generated project Markdown and edit protection
 │   │   ├── history.py         # Opt-in local note revisions
 │   │   ├── imports.py         # Desktop file preview and single fact approval
 │   │   ├── automatic.py       # Smart Auto-Memory validation & output handoffs
@@ -374,11 +428,17 @@ The first field must be `aion`, with value `Gemini` or `ChatGPT`. The label come
 
 ## Verification
 
+The [backend update](https://github.com/miccyyxxmhrga01/aion-memory/commit/8073a6dd963df9e453d966fdeff90c1e9dd932be) passed **251 backend tests** and **50 additional checks** against the installed Windows runtime. The [discovery regression tests](server/tests/test_discovery_updates.py) cover long lines, ambiguous searches, tag changes, external edits and generated project files.
+
+On one Windows machine, median hybrid search time for 1,000 short synthetic notes fell from **932 ms to 242 ms**. Each measurement used five timed searches for “Lisbon” after one warm-up. Aion reuses parsed notes after checking their current contents, including when an editor preserves timestamps. Results depend on the hardware and vault contents.
+
+Run the repository checks from the root after [installing the development dependencies](#run-from-source). Use the [Windows smoke test](#build-and-verify-the-windows-app) to check the installed app with a disposable vault.
+
 ```powershell
 # Backend tests, strict type check, and linter
 .\.venv\Scripts\python.exe -m pytest .\server\tests -q
 .\.venv\Scripts\python.exe -m mypy --config-file .\server\pyproject.toml .\server\src
-.\.venv\Scripts\python.exe -m ruff check .\server
+.\.venv\Scripts\python.exe -m ruff check .\server .\extension
 
 # Frontend type check and production bundle
 cd web
