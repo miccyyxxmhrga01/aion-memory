@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
+import logging
 import math
 import re
 from collections import Counter, defaultdict
 from collections.abc import Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, datetime
 from typing import Literal, Self
 
@@ -16,7 +17,9 @@ from . import embeddings
 from .graph import memory_nodes
 from .notes import HEADER, Kind, MemoryFormatError, Note, tag_name
 from .shared import OVERVIEWS, SharedVault, note_details
-from .store import Vault
+from .store import Vault, _validate_entry
+
+LOG = logging.getLogger(__name__)
 
 
 class Scope(BaseModel):
@@ -65,22 +68,67 @@ class Entry:
         return datetime.fromtimestamp(self.mtime / 1e9).date()
 
 
-def _snapshot(vault: Vault, scope: Scope) -> list[Entry]:
+def _entries(vault: Vault) -> list[Entry]:
+    """Reuse parsed notes only after checking the file and its current text.
+
+    Editors can preserve both file size and mtime. A timestamp alone is insufficient.
+    Each scan publishes its own bounded index. Removed files disappear on that scan.
+    """
     mode = "shared" if isinstance(vault, SharedVault) else "standalone"
-    entries = []
-    for note, mtime in vault._scan(scope.type):
-        title, author, _, project = note_details(note, mode)
-        item = Entry(note, title, author, project, mtime)
+    previous = vault._discovery
+    current: dict[str, Entry] = {}
+    entries: list[Entry] = []
+    remaining = 16 * 1024 * 1024
+    for folder in vault._directories():
+        for file in folder.glob("*.md"):
+            if file.name.startswith("."):
+                continue
+            path = f"{folder.name}/{file.name}"
+            try:
+                stat = _validate_entry(file)
+                item = previous.get(path)
+                if (
+                    item is None
+                    or item.mtime != stat.st_mtime_ns
+                    or file.read_text(encoding="utf-8-sig") != item.note.markdown
+                ):
+                    note = vault.read_memory(path)
+                    title, author, _, project = note_details(note, mode)
+                    item = Entry(note, title, author, project, stat.st_mtime_ns)
+            except (MemoryFormatError, OSError, UnicodeError):
+                LOG.warning("Skipping unreadable memory %s", path)
+                continue
+            entries.append(item)
+            if stat.st_size <= remaining and len(current) < 10_000:
+                current[path] = item
+                remaining -= stat.st_size
+    vault._discovery = current
+    return sorted(entries, key=lambda x: (-x.mtime, x.note.path))
+
+
+def _snapshot(vault: Vault, scope: Scope) -> list[Entry]:
+    from .organize import active_tags
+
+    entries = _entries(vault)
+    labels = active_tags(vault, entries)
+    result = []
+    for item in entries:
+        note = item.note
+        tags = labels.get(note.path, note.metadata.tags)
         if (
-            (scope.project and (project or "").casefold() != scope.project.casefold())
-            or (scope.assistant and (author or "").casefold() != scope.assistant.casefold())
-            or (scope.tag and scope.tag not in note.metadata.tags)
+            (scope.type and note.metadata.type != scope.type)
+            or (scope.project and (item.project or "").casefold() != scope.project.casefold())
+            or (scope.assistant and (item.author or "").casefold() != scope.assistant.casefold())
+            or (scope.tag and scope.tag not in tags)
             or (scope.since and item.day < scope.since)
             or (scope.until and item.day > scope.until)
         ):
             continue
-        entries.append(item)
-    return sorted(entries, key=lambda x: (-x.mtime, x.note.path))
+        if tags != note.metadata.tags:
+            meta = note.metadata.model_copy(update={"tags": tags})
+            item = replace(item, note=note.model_copy(update={"metadata": meta}))
+        result.append(item)
+    return result
 
 
 _STOP = frozenset(
@@ -121,6 +169,26 @@ class Passage:
         }
 
 
+def _chunks(text: str) -> Iterator[str]:
+    """Keep normal words intact and repeat a little context across long lines."""
+    start = 0
+    while len(text) - start > 400:
+        end = start + 400
+        if text[end].isalnum():
+            boundary = end
+            while boundary > start and text[boundary - 1].isalnum():
+                boundary -= 1
+            if boundary > start:
+                end = boundary
+        if chunk := text[start:end].strip():
+            yield chunk
+        # Only overlap full words when the first window was sufficiently large.
+        context = re.search(r"\s+(?=\S)", text[end - 64 : end]) if end - start > 128 else None
+        start = end - 64 + context.end() if context else end
+    if tail := text[start:].strip():
+        yield tail
+
+
 def _passages(item: Entry) -> Iterator[Passage]:
     # Keep line numbers tied to the saved Markdown, including its frontmatter.
     raw = item.note.markdown
@@ -131,13 +199,47 @@ def _passages(item: Entry) -> Iterator[Passage]:
         text = value.strip()
         if not text or text.startswith("#") or re.fullmatch(r"- \[\[.*\]\]", text):
             continue
-        for pos in range(0, len(text), 400):
-            yield Passage(item, number, text[pos : pos + 400])
+        for chunk in _chunks(text):
+            yield Passage(item, number, chunk)
 
 
-def ask(
-    vault: Vault, request: Question, *, allowed: set[str] | None = None
-) -> dict[str, object]:
+def _context_matches(terms: set[str], passages: list[Passage], vectors: list[float]) -> set[int]:
+    """Look for independent supporting words in borderline short queries.
+
+    A lone literal match can be an unrelated sense of a word. Conversely, several
+    related words can support a paraphrase whose sentence vector is fairly weak.
+    Batch the distinct tokens so repeated passages do not repeat model calls.
+    """
+    context: dict[int, set[str]] = {}
+    ceiling = 0.35 if len(terms) == 1 else 0.5
+    for i, score in enumerate(vectors):
+        if 0.25 <= score < ceiling:
+            words = _words(passages[i].text) - terms - _GENERIC
+            if words:
+                context[i] = words
+    if not context:
+        return set()
+    tokens = sorted({word for group in context.values() for word in group})
+    strengths: dict[str, float] = {}
+    for term in sorted(terms):
+        scores = embeddings.similarities(term, tokens)
+        if scores is not None:
+            for word, score in zip(tokens, scores, strict=True):
+                strengths[word] = max(score, strengths.get(word, 0.0))
+    if len(terms) == 1:
+        # A close word variant can be diluted by a long sentence.
+        variants = {word for word, score in strengths.items() if score >= 0.75}
+        return {i for i, words in context.items() if words & variants}
+    related = {word for word, score in strengths.items() if score >= 0.35}
+    supporting = {word for word, score in strengths.items() if score >= 0.25}
+    return {
+        i
+        for i, words in context.items()
+        if len(words & related) >= 2 or (vectors[i] >= 0.35 and words & supporting)
+    }
+
+
+def ask(vault: Vault, request: Question, *, allowed: set[str] | None = None) -> dict[str, object]:
     """Rank individual passages. Never present an inferred fact as a quotation."""
     query = request.query.casefold()
     terms = _words(query)
@@ -150,6 +252,9 @@ def ask(
     vectors = None
     if request.mode == "hybrid":
         vectors = embeddings.similarities(query, [p.text for p in passages])
+    supported: set[int] = set()
+    if vectors is not None and len(terms) <= 2:
+        supported = _context_matches(terms, passages, vectors)
 
     # Give rare query terms more weight than ubiquitous project names.
     frequency: Counter[str] = Counter()
@@ -167,7 +272,10 @@ def ask(
         overlap = terms & (body | labels[path])
         coverage = sum(weights[t] for t in sorted(overlap)) / total
         cosine = max(0.0, min(1.0, vectors[i])) if vectors is not None else 0.0
-        if coverage < 0.35 and cosine < 0.35:
+        partial = vectors is not None and len(terms) == 2 and len(overlap) == 1
+        if partial and cosine < 0.5 and i not in supported:
+            continue
+        if coverage < 0.35 and cosine < 0.35 and i not in supported:
             continue
         score = coverage + 0.35 * len(terms & body) / len(terms) + 0.8 * cosine
         if query in passage.text.casefold():

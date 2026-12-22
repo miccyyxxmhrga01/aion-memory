@@ -24,9 +24,10 @@ def dashboard(vault: Vault, action: str, body: dict[str, Any]) -> object:
             allowed=None if paths is None else set(paths),
         )
     if action == "index":
-        labels = organize.labels(vault)
+        entries = knowledge._entries(vault)
+        labels = organize.labels(vault, entries)
         rows = []
-        for item in knowledge._snapshot(vault, knowledge.Scope()):
+        for item in entries:
             note = item.note
             label = labels.get(note.path, {})
             rows.append(

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import os
 import tempfile
 from collections import defaultdict
@@ -13,7 +14,8 @@ from typing import Any, Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
 
-from .knowledge import Entry, Scope, _snapshot
+from . import project_files
+from .knowledge import Entry, _entries
 from .notes import MemoryFormatError, tag_name
 from .organize_models import classify, topic_tags
 from .organize_pages import pages
@@ -170,7 +172,12 @@ def _default_folder(entry: Entry, project: str) -> str:
 
 
 def _build(
-    vault: Vault, state: State, entries: list[Entry], *, only_labels: bool = False
+    vault: Vault,
+    state: State,
+    entries: list[Entry],
+    *,
+    only_labels: bool = False,
+    projects_only: bool = False,
 ) -> dict[str, Any]:
     settings = state.settings
     keys = [_key(e.note.path, e.note.markdown) for e in entries]
@@ -178,8 +185,16 @@ def _build(
     for ident, review in state.reviews.items():
         by_note[review.note].append((ident, review))
     rules = settings.rules
+    lightweight = only_labels or projects_only
+    if lightweight:
+        rules = [rule for rule in rules if rule.automatic]
     similar = list(dict.fromkeys(r.match for r in rules if r.field == "similar"))
-    model = classify(entries, similar, settings.model if similar or not only_labels else "rules")
+    model = classify(
+        entries,
+        similar,
+        settings.model if similar or not lightweight else "rules",
+        suggest=not lightweight,
+    )
     suggestions: list[dict[str, Any]] = []
     history: list[dict[str, Any]] = []
     notes: list[dict[str, Any]] = []
@@ -282,6 +297,8 @@ def _build(
         )
     if only_labels:
         return {n["path"]: {"folder": n["folder"], "tags": n["tags"]} for n in notes}
+    if projects_only:
+        return {"notes": notes, **pages(entries, notes, projects_only=True)}
 
     return {
         "expected": _key(os.path.normcase(vault.root), state.model_dump_json(), *keys),
@@ -294,9 +311,33 @@ def _build(
     }
 
 
-def labels(vault: Vault) -> dict[str, dict[str, Any]]:
+def project_view(vault: Vault) -> dict[str, Any]:
+    entries = _entries(vault)
+    if not any(_project(e) for e in entries):
+        return {"projects": []}
+    return _build(vault, _load(vault), entries, projects_only=True)
+
+
+def labels(vault: Vault, entries: list[Entry] | None = None) -> dict[str, dict[str, Any]]:
     """Include both authored and active organizer tags. Never include pending proposals."""
-    return _build(vault, _load(vault), _snapshot(vault, Scope()), only_labels=True)
+    return _build(
+        vault, _load(vault), _entries(vault) if entries is None else entries, only_labels=True
+    )
+
+
+def active_tags(vault: Vault, entries: list[Entry]) -> dict[str, list[str]]:
+    """Apply rules once to the original notes, before any search filters."""
+    try:
+        state = _load(vault)
+    except (OSError, MemoryFormatError):
+        logging.getLogger(__name__).warning("Organizer unavailable. Using authored tags.")
+        return {}
+    if not any(r.automatic and r.tags for r in state.settings.rules) and not any(
+        r.outcome == "accept" and r.tags for r in state.reviews.values()
+    ):
+        return {}
+    rows = _build(vault, state, entries, only_labels=True)
+    return {path: row["tags"] for path, row in rows.items()}
 
 
 def _decision(request: Decide, view: dict[str, Any], state: State, keys: list[str]) -> None:
@@ -327,7 +368,8 @@ def _decision(request: Decide, view: dict[str, Any], state: State, keys: list[st
 def handle(vault: Vault, action: str, body: dict[str, Any]) -> dict[str, Any]:
     try:
         if action == "view" and not body:
-            return _build(vault, _load(vault), _snapshot(vault, Scope()))
+            project_files.refresh(vault)
+            return _build(vault, _load(vault), _entries(vault))
         if action not in {"settings", "decision"}:
             raise MemoryFormatError("Unknown organization request.")
         request = (
@@ -335,7 +377,7 @@ def handle(vault: Vault, action: str, body: dict[str, Any]) -> dict[str, Any]:
         )
         with vault.write_lock():
             state = _load(vault)
-            entries = _snapshot(vault, Scope())
+            entries = _entries(vault)
             view = _build(vault, state, entries)
             if request.expected != view["expected"]:
                 raise MemoryFormatError("Notes or settings changed. Refresh before saving.")
@@ -348,6 +390,7 @@ def handle(vault: Vault, action: str, body: dict[str, Any]) -> dict[str, Any]:
             state.reviews = {k: r for k, r in state.reviews.items() if r.note in active}
             result = _build(vault, state, entries)
             _save(vault, state)
+            project_files.sync_locked(vault, result)
             return result
     except ValidationError as error:
         problem = error.errors(include_input=False)[0]

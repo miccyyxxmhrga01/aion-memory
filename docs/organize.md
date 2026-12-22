@@ -1,6 +1,6 @@
 # Organize Aion notes
 
-Open **Organize** in the local dashboard. Aion reads the selected vault’s managed notes, including session handoffs. It leaves the original files, paths, properties and links untouched. Virtual folders and tags appear in Organize and the dashboard’s exploration index. Other apps continue to see the original Markdown.
+Open **Organize** in the local dashboard. Aion reads the selected vault’s managed notes, including session handoffs. Virtual folders appear in Organize and Explore. Accepted and automatic tags also work in Ask, search, related memories and insights through MCP. Pending suggestions stay out of these results. Aion keeps the original note files, paths, properties and links intact.
 
 ## Read a living document
 
@@ -10,7 +10,13 @@ Open **Organize** in the local dashboard. Aion reads the selected vault’s mana
 
 Select a citation to open its source at the one-based Markdown line, counting frontmatter. Excerpts show at most 400 characters. **Markdown** opens a copyable snapshot with Obsidian links and line numbers. A copied snapshot stays as it was when copied.
 
-Pages rebuild from current notes on open, after changes, on **Refresh**, and every 45 seconds while a document collection is visible. The review and settings screens wait for a manual refresh to avoid interrupting edits. Generated documents are views and add no memory nodes.
+Pages rebuild from current notes on open, after changes, on **Refresh**, and every 45 seconds while a document collection is visible. The review and settings screens wait for a manual refresh to avoid interrupting edits.
+
+## Find the project files in Obsidian
+
+Aion maintains one Markdown file per project under `Aion Projects/` in the active vault. Each excerpt links to its note and names its line. These summaries sit outside the memory folders so they do not create extra search results or brain nodes. Topic hubs and other collections remain dashboard views.
+
+Saving or restoring a note in Aion updates the project files. Changes from another editor appear on the next desktop map refresh or when Organize reloads. Aion only rewrites files whose generated contents are intact. It removes an unchanged generated file when its last source disappears. If you edit a summary manually, Aion preserves your version and stops updating that path. Move that file to a different name and reopen Organize to generate a fresh copy.
 
 ## Set rules and choose a model
 

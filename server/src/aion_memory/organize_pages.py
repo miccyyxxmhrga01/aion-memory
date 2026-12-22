@@ -86,7 +86,9 @@ def _lines(item: Entry, index: int, labels: list[str]) -> list[dict[str, Any]]:
     return []
 
 
-def pages(entries: list[Entry], notes: list[dict[str, Any]]) -> dict[str, Any]:
+def pages(
+    entries: list[Entry], notes: list[dict[str, Any]], *, projects_only: bool = False
+) -> dict[str, Any]:
     """Pages reference a common quote table to avoid duplicating excerpts across hubs."""
     projects: dict[str, list[int]] = defaultdict(list)
     folders: dict[str, list[int]] = defaultdict(list)
@@ -96,9 +98,10 @@ def pages(entries: list[Entry], notes: list[dict[str, Any]]) -> dict[str, Any]:
     quotes: list[dict[str, Any]] = []
     sources: list[list[int]] = []
     mentions: dict[tuple[str, int], int] = {}
-    for i, entry in enumerate(entries):
-        for term in sorted(terms(entry)):
-            recurring[term].append(i)
+    if not projects_only:
+        for i, entry in enumerate(entries):
+            for term in sorted(terms(entry)):
+                recurring[term].append(i)
     frequent = [
         term
         for term, members in sorted(recurring.items(), key=lambda pair: (-len(pair[1]), pair[0]))
@@ -107,6 +110,9 @@ def pages(entries: list[Entry], notes: list[dict[str, Any]]) -> dict[str, Any]:
     recurring_terms = set(frequent)
     for i, entry in enumerate(entries):
         group: list[int] = []
+        if projects_only and not notes[i]["project"]:
+            sources.append(group)
+            continue
         for citation in _lines(entry, i, notes[i]["tags"]):
             # Link each recurring topic to a passage mentioning that word.
             words = recurring_terms.intersection(
@@ -120,7 +126,7 @@ def pages(entries: list[Entry], notes: list[dict[str, Any]]) -> dict[str, Any]:
             for word in matched:
                 mentions[word, i] = ref
             kind = citation.pop("kind", "")
-            if kind:
+            if kind and not projects_only:
                 ideas[kind].append(ref)
             if include:
                 group.append(ref)
@@ -132,6 +138,8 @@ def pages(entries: list[Entry], notes: list[dict[str, Any]]) -> dict[str, Any]:
             continue
         if note["project"]:
             projects[note["project"].casefold()].append(i)
+        if projects_only:
+            continue
         folders[note["folder"]].append(i)
         for tag in note["tags"]:
             topics[tag].append(i)

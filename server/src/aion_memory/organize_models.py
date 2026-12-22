@@ -67,7 +67,9 @@ def _weights(bag: Counter[str], frequencies: Counter[str], count: int) -> dict[s
     return {word: weight / length for word, weight in weights.items()}
 
 
-def classify(entries: list[Entry], queries: list[str], model: str) -> Matches:
+def classify(
+    entries: list[Entry], queries: list[str], model: str, *, suggest: bool = True
+) -> Matches:
     """Cosine nearest-neighbor transfer and example-based semantic rule matching."""
     if model == "rules":
         return Matches()
@@ -97,7 +99,7 @@ def classify(entries: list[Entry], queries: list[str], model: str) -> Matches:
                 for query in queries:
                     result.scores[query] = (matrix @ engine.encode(query)).tolist()
                 # Bound temporary memory by processing one row at a time.
-                if any(labels):
+                if suggest and any(labels):
                     for i, row in enumerate(matrix):
                         scores = matrix @ row
                         candidates = [
@@ -128,6 +130,8 @@ def classify(entries: list[Entry], queries: list[str], model: str) -> Matches:
     for query in queries:
         matches = nearest(_weights(_tokens(query), frequency, len(texts)))
         result.scores[query] = [matches.get(i, 0) for i in range(len(texts))]
+    if not suggest:
+        return result
     tagged = any(labels)
     for i, vector in enumerate(vectors):
         if tagged:

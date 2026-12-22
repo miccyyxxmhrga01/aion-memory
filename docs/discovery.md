@@ -18,6 +18,10 @@ Send JSON by POST to the local server or the desktop bridge. Only the desktop br
 
 **Ask Aion** ranks passages by word overlap, rare terms and local embedding similarity. The [model setup](../README.md#local-discovery) is optional. The response reports the actual mode, either `hybrid` or `keyword`. Request `"mode":"keyword"` to skip the model. The original `search_memories` tool still requires every query term.
 
+Long lines use overlapping excerpts of up to 400 characters. Aion keeps words intact when they fit. For a short two-term hybrid query, a weak match on one word needs additional evidence from the passage. Search can still miss an ambiguous phrase. Include a distinguishing detail when checking a result.
+
+Search filters include original tags and currently active [organizer tags](organize.md). Undoing a review removes its labels from future results. Each vault keeps a bounded in-memory index of parsed notes. Aion checks current file contents before reuse, including for edits that preserve timestamps. Closing the worker clears the index.
+
 A query returns up to 25 numbered excerpts, one per note. Each source includes its title, vault-relative path, one-based Markdown line, excerpt and ranking score. Use the source to verify what the note says. Scores indicate relevance, not confidence in the truth of a claim. An empty match returns `status: "no_evidence"`, a null answer and an empty source list.
 
 **Related memories** separates authored outgoing links and backlinks from suggested neighbors. Suggestions include the reasons for the match. Connections can come from a common project, tags, repeated terms or similar meaning. The operation never inserts links into Markdown.

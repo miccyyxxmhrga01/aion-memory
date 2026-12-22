@@ -1,4 +1,4 @@
-"""Small, index-free vault. Every operation sees the latest edits on disk."""
+"""File-backed vault. Every operation sees the latest edits on disk."""
 
 import logging
 import os
@@ -7,7 +7,9 @@ import stat
 import tempfile
 from collections.abc import Iterator
 from datetime import date
+from functools import cached_property
 from pathlib import Path
+from typing import TYPE_CHECKING
 from uuid import uuid4
 
 from filelock import FileLock
@@ -29,11 +31,14 @@ from .notes import (
     tag_name,
 )
 
+if TYPE_CHECKING:
+    from .knowledge import Entry
+
 LOG = logging.getLogger(__name__)
 KINDS = {folder: kind for kind, folder in FOLDERS.items()}
 
 
-def _validate_entry(path: Path, *, directory: bool = False) -> None:
+def _validate_entry(path: Path, *, directory: bool = False) -> os.stat_result:
     """Reject symlinks, Windows junctions, hard-linked files and special files."""
     info = path.lstat()
     surrogate = getattr(info, "st_reparse_tag", 0) & 0x20000000
@@ -42,6 +47,7 @@ def _validate_entry(path: Path, *, directory: bool = False) -> None:
         raise MemoryFormatError(
             f"Not a plain vault {'folder' if directory else 'file'}: {path.name}"
         )
+    return info
 
 
 def _rank(note: Note, query: str, terms: list[str]) -> tuple[int, str] | None:
@@ -51,7 +57,7 @@ def _rank(note: Note, query: str, terms: list[str]) -> tuple[int, str] | None:
     body = note.content.casefold()
     score = 0
     for term in terms:
-        if term not in title and term not in text:
+        if term not in title and term not in text and term not in tags:
             return None
         score += 12 * (term in title) + 8 * (term in tags)
         score += min(6, body.count(term)) + 1
@@ -176,7 +182,7 @@ class Vault:
             return Summary(path=relative, title=target.stem, metadata=meta)
 
     def _replace(self, relative: str, text: str, previous: Note | None) -> None:
-        from . import history
+        from . import history, project_files
 
         target, _ = self._path(relative, allow_new=True)
         fd, name = tempfile.mkstemp(dir=target.parent, prefix=".aion-", suffix=".tmp")
@@ -200,20 +206,29 @@ class Vault:
                     "The note was created while saving. Read it before retrying."
                 )
             os.replace(temp, target)
+            project_files.sync_locked(self)
         finally:
             temp.unlink(missing_ok=True)
 
-    def _scan(self, kind: Kind | None = None) -> Iterator[tuple[Note, int]]:
+    @cached_property
+    def _discovery(self) -> dict[str, "Entry"]:
+        return {}
+
+    def _directories(self, kind: Kind | None = None) -> Iterator[Path]:
         kinds = [kind] if kind is not None else list(FOLDERS)
         for current in kinds:
-            folder = self._folder(current)
+            yield self._folder(current)
+
+    def _scan(self, kind: Kind | None = None) -> Iterator[tuple[Note, int]]:
+        for folder in self._directories(kind):
             for entry in folder.glob("*.md"):
                 if entry.name.startswith("."):
                     continue
                 path = f"{folder.name}/{entry.name}"
                 try:
                     note = self.read_memory(path)
-                    yield note, entry.stat().st_mtime_ns
+                    if kind is None or note.metadata.type == kind:
+                        yield note, entry.stat().st_mtime_ns
                 except (MemoryFormatError, OSError) as exc:
                     LOG.warning("Skipping unreadable memory %s (%s)", path, exc.__class__.__name__)
 
@@ -228,15 +243,16 @@ class Vault:
     def search_memories(
         self, query: str, type: Kind | None = None, tag: str | None = None
     ) -> list[Hit]:
+        from .knowledge import Scope, _snapshot
+
         phrase = query.strip().casefold()
         terms = list(dict.fromkeys(re.findall(r"\w+", phrase)))
         if not terms and phrase:
             terms = [phrase]
-        wanted = tag_name(tag) if tag is not None else None
         ranked: list[tuple[Hit, int]] = []
-        for note, mtime in self._scan(type):
-            if wanted and wanted not in note.metadata.tags:
-                continue
+        wanted = tag_name(tag) if tag is not None else None
+        for entry in _snapshot(self, Scope(type=type, tag=wanted)):
+            note, mtime = entry.note, entry.mtime
             match = _rank(note, phrase, terms)
             if match is not None:
                 score, snippet = match

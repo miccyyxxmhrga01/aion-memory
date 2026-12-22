@@ -25,7 +25,7 @@ from starlette.responses import FileResponse, JSONResponse, Response
 from starlette.routing import Mount, Route
 from starlette.staticfiles import StaticFiles
 
-from . import automatic, history, knowledge, live, team_store
+from . import automatic, history, knowledge, live, project_files, team_store
 from .graph import memory_nodes
 from .notes import HEADER, Importance, Kind, MemoryFormatError, Note, tag_name
 from .shared import ASSISTANTS, OVERVIEWS, WRITERS, SharedVault, _split, note_details
@@ -772,9 +772,9 @@ def create_app(
             else:
                 wanted_tag = tag_name(tag) if tag is not None else None
                 candidates: list[tuple[Note, int, str, str | None, str | None, str | None]] = []
-                for note, mtime_ns in vault._scan(kind):
-                    if wanted_tag is not None and wanted_tag not in note.metadata.tags:
-                        continue
+                scope = knowledge.Scope(type=kind, tag=wanted_tag)
+                for row in knowledge._snapshot(vault, scope):
+                    note, mtime_ns = row.note, row.mtime
                     display_title, assistant, updated_by, project = note_details(note, mode)
                     if assistant_filter is not None and (
                         assistant is None or assistant.casefold() != assistant_filter
@@ -802,6 +802,8 @@ def create_app(
                         }
                     )
                 if params.get("include_nodes") == "1":
+                    if desktop and not (kind or wanted_tag or assistant_filter):
+                        await run_in_threadpool(project_files.refresh, vault)
                     # The brain covers the full vault even when the activity feed is capped.
                     # Edits change recency, but should not rearrange the brain.
                     candidates.sort(key=lambda row: (row[0].metadata.created, row[0].path))

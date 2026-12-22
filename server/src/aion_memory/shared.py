@@ -1,7 +1,6 @@
 """Aion's existing shared folder, kept separate from the example vault format."""
 
 import hashlib
-import logging
 import re
 from collections.abc import Iterator
 from datetime import date, datetime
@@ -43,7 +42,6 @@ PREFIX = re.compile(rf"^\d{{4}}-\d\d-\d\d(?: \d{{6}})? - (?:{'|'.join(WRITERS)})
 PREFIX_ASSISTANT = re.compile(
     rf"^\d{{4}}-\d\d-\d\d(?: \d{{6}})? - ({'|'.join(WRITERS)}) - "
 )
-LOG = logging.getLogger(__name__)
 
 
 def _split(text: str) -> tuple[dict[str, Any], str]:
@@ -174,17 +172,11 @@ class SharedVault(Vault):
             raise MemoryFormatError("The note type does not match the shared folder.")
         return Note(path=path, title=file.stem, metadata=meta, content=body, markdown=raw)
 
-    def _scan(self, kind: Kind | None = None) -> Iterator[tuple[Note, int]]:
+    def _directories(self, kind: Kind | None = None) -> Iterator[Path]:
         for folder in ("Memories", "Sessions"):
             if kind and (kind == "episodic") != (folder == "Sessions"):
                 continue
-            for file in self._directory(folder).glob("*.md"):
-                try:
-                    note = self.read_memory(f"{folder}/{file.name}")
-                    if not kind or note.metadata.type == kind:
-                        yield note, file.stat().st_mtime_ns
-                except (MemoryFormatError, OSError):
-                    LOG.warning("Skipped unreadable shared note %s.", file.name)
+            yield self._directory(folder)
 
     def _link(self, value: str) -> str:
         name = value.strip().removeprefix("[[").removesuffix("]]").removesuffix(".md")
