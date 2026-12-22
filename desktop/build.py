@@ -19,6 +19,7 @@ SDK = CACHE / "sdk"
 NET = SDK / "lib/net462"
 CSC = Path(os.environ["WINDIR"]) / "Microsoft.NET/Framework64/v4.0.30319/csc.exe"
 REQUIREMENTS = [
+    "model2vec-rs==0.6.1", "pypdf==7.4.2", "defusedxml==0.7.1",
     "quickjs-ng==0.18.0.2",
     "mcp==2.3.0", "filelock==3.32.7", "PyYAML==6.0.5", "pydantic==2.14.4",
     "httpx2==2.18.1", "starlette==1.10.0", "uvicorn==0.58.0",
@@ -108,6 +109,7 @@ def build() -> None:
         include(z, deps, "runtime/Lib/site-packages")
         include(z, ROOT / "server/src/aion_memory", "runtime/Lib/site-packages/aion_memory")
         include(z, WEB / "dist", "ui")
+        include(z, ROOT / "extension", "extension")
         # No vault directory, user configuration or note is bundled.
         z.write(ROOT / "vault/00_System/Aion cortex.png", "ui/cortex.png")
     setup = OUT / "Aion-Setup.exe"

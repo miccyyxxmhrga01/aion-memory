@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api } from './api/client';
 import { ConnectView } from './components/ConnectView';
 import { CortexHero } from './components/CortexHero';
+import { DesktopNotice, HistoryDialog } from './components/HistoryDialog';
+import { ImportDialog } from './components/ImportDialog';
 import { useDesktopCapture } from './components/desktopCapture';
 import { MemoriesView } from './components/MemoriesView';
 import { MemoryModal } from './components/MemoryModal';
@@ -11,6 +13,15 @@ import { ProjectsView } from './components/ProjectsView';
 import { SearchPalette } from './components/SearchPalette';
 import { ToastStack } from './components/Toast';
 import { TopBar } from './components/TopBar';
+import { ExploreView } from './components/ExploreView';
+import { OrganizeView } from './components/OrganizeView';
+import { SourcesView } from './components/SourcesView';
+import { LiveCapture } from './components/Connections';
+import { post, type Original } from './components/exploration';
+import type { BrainPalette } from './components/cortexGlow';
+import { X } from 'lucide-react';
+import './styles/explore.css';
+import './styles/home.css';
 import type {
   AppView,
   ContextPackResponse,
@@ -31,6 +42,19 @@ export function App() {
   const [allMemories, setAllMemories] = useState<MemorySummaryItem[]>([]);
   const [nodes, setNodes] = useState<MemoryNode[]>([]);
   const [mapTarget, setMapTarget] = useState<string | null>(null);
+  const [highlights,setHighlights]=useState<string[]>([]);
+  const [palette,setPalette]=useState<BrainPalette>(()=>{
+    const saved = localStorage.getItem('aion.brain');
+    return saved==='rose'||saved==='ocean'||saved==='amber' ? saved : 'spectrum';
+  });
+  const [theme,setTheme]=useState(()=>localStorage.getItem('aion.theme')||'night');
+  const [askRequest,setAskRequest]=useState(0);
+  const [source,setSource]=useState<{id:string;turn?:string}>();
+  const [sourceNodes,setSourceNodes]=useState<MemoryNode[]>([]);
+  const [line,setLine]=useState<number>();
+  const mapNodes=useMemo(()=>[...nodes,...sourceNodes],[nodes,sourceNodes]);
+  const [originalsRevision,setOriginalsRevision]=useState(0);
+  const refreshOriginals=useCallback(()=>setOriginalsRevision(v=>v+1),[]);
   const [filteredMemories, setFilteredMemories] = useState<MemorySummaryItem[]>([]);
   const [overviews, setOverviews] = useState<OverviewItem[]>([]);
   const [contextPack, setContextPack] = useState<ContextPackResponse | null>(null);
@@ -43,6 +67,25 @@ export function App() {
   const [switchingVault, setSwitchingVault] = useState<boolean>(false);
   const [savingAutoMemory, setSavingAutoMemory] = useState(false);
   const workspaceRequest = useRef(0);
+  useEffect(()=>{
+    if(!status || switchingVault || activeView!=='home')return;
+    const controller=new AbortController();
+    const fetchOriginals=()=>post<Original[]>('explore/originals',{},controller.signal).then(data=>{
+      if(!controller.signal.aborted)setSourceNodes(data.map(v=>({path:'source:'+v.id,title:v.title,links:[]})));
+    }).catch(()=>{if(!controller.signal.aborted)setSourceNodes([]);});
+    void fetchOriginals();
+    const interval=setInterval(()=>{if(!document.hidden)void fetchOriginals();},15000);
+    return ()=>{clearInterval(interval);controller.abort();};
+  },[status?.vault_path,activeView,switchingVault,originalsRevision]);
+
+  useEffect(()=>{
+    const route=()=>{
+      const m=window.location.hash.match(/^#sources\/([a-f0-9]+)(?:\/([a-f0-9]+))?$/);
+      if(m){setSource({id:m[1],turn:m[2]});setActiveView('sources');}
+    };
+    route();window.addEventListener('hashchange',route);
+    return ()=>window.removeEventListener('hashchange',route);
+  },[]);
   const [copiedPackTop, setCopiedPackTop] = useState<boolean>(false);
 
   // MemoriesView filters
@@ -67,6 +110,7 @@ export function App() {
   // New Memory Modal state
   const [newModalOpen, setNewModalOpen] = useState(false);
   const [newModalDefaultProject, setNewModalDefaultProject] = useState('');
+  const [tool, setTool] = useState<{ kind: 'history'; path?: string } | { kind: 'import' } | null>(null);
 
   // Command Palette (Ctrl+K)
   const [paletteOpen, setPaletteOpen] = useState(false);
@@ -112,7 +156,7 @@ export function App() {
 
   useDesktopCapture(
     status,
-    switchingVault || savingAutoMemory || newModalOpen || drawerOpen || paletteOpen ||
+    switchingVault || savingAutoMemory || newModalOpen || drawerOpen || paletteOpen || !!tool ||
       (activeView !== 'home' && activeView !== 'connect'),
     loadWorkspaceData,
     pushToast,
@@ -155,7 +199,7 @@ export function App() {
   // External writers (MCP and Obsidian) do not go through the web save handlers.
   // Check summaries only while a list is visible. Leave drafts and search input alone.
   useEffect(() => {
-    if (switchingVault || drawerOpen || newModalOpen || paletteOpen ||
+    if (switchingVault || drawerOpen || newModalOpen || paletteOpen || tool ||
         activeView === 'profile' || activeView === 'connect') return;
 
     let cancelled = false;
@@ -192,7 +236,7 @@ export function App() {
       window.removeEventListener('focus', check);
       document.removeEventListener('visibilitychange', check);
     };
-  }, [activeView, switchingVault, drawerOpen, newModalOpen, paletteOpen,
+  }, [activeView, switchingVault, drawerOpen, newModalOpen, paletteOpen, tool,
       allMemories, nodes, status, loadWorkspaceData, pushToast]);
 
   useEffect(() => {
@@ -272,16 +316,17 @@ export function App() {
   }, [status, allMemories]);
 
   // Handlers
-  const handleAutoMemory = async () => {
+  const handleAutoMemory = async (enableForImport = false) => {
     if (savingAutoMemory || switchingVault || status?.mode !== 'shared') return;
     setSavingAutoMemory(true);
     ++workspaceRequest.current;
     try {
-      const next = await api.setAutoMemory(!status.auto_memory);
+      const next = await api.setAutoMemory(enableForImport || !status.auto_memory);
       ++workspaceRequest.current;
       setStatus(next);
       pushToast(next.auto_memory ? 'Smart Auto-Memory enabled' : 'Smart Auto-Memory paused', 'success');
     } catch (err) {
+      if (enableForImport) throw err;
       pushToast(err instanceof Error ? err.message : 'Could not change Smart Auto-Memory', 'error');
     } finally {
       setSavingAutoMemory(false);
@@ -295,12 +340,16 @@ export function App() {
     try {
       // The server switches its active vault. Wait for confirmation before reading any rows.
       const updatedStatus = await api.switchVault(mode);
+      setTool(null);
       ++noteRequest.current;
       setDrawerOpen(false);
       setStatus(updatedStatus);
       setActiveNote(null);
       setAllMemories([]);
       setNodes([]);
+      setSourceNodes([]);
+      setHighlights([]);
+      setSource(undefined);
       setMapTarget(null);
       setFilteredMemories([]);
       setOverviews([]);
@@ -326,8 +375,14 @@ export function App() {
     }
   };
 
-  const handleOpenNote = async (path: string) => {
+  const handleOpenNote = async (path: string, lineNumber?:number, turn?:string) => {
     if (switchingVault) return;
+    if(path.startsWith('source:')){
+      setSource({id:path.slice(7),turn});
+      setActiveView('sources');
+      return;
+    }
+    setLine(lineNumber);
     const request = ++noteRequest.current;
     setActiveNote(null);
     setDrawerOpen(true);
@@ -344,6 +399,20 @@ export function App() {
     } finally {
       if (request === noteRequest.current) setNoteLoading(false);
     }
+  };
+
+  const setHistoryEnabled = useCallback((enabled: boolean) => {
+    ++workspaceRequest.current;
+    setStatus(prev => prev && { ...prev, history_enabled: enabled });
+  }, []);
+
+  const showChangedNote = (path: string, message: string) => {
+    setTool(null);
+    setContextPack(null);
+    setCopiedPackTop(false);
+    void loadWorkspaceData();
+    void handleOpenNote(path);
+    pushToast(message, 'success');
   };
 
   const handleSaveMemoryFromDrawer = async (payload: SaveMemoryPayload) => {
@@ -427,19 +496,27 @@ export function App() {
   };
 
   return (
-    <div className="app-shell" data-view={activeView} data-motion={paused ? 'paused' : 'live'}>
+    <div className="app-shell" data-view={activeView} data-theme={theme} data-motion={paused ? 'paused' : 'live'}>
       <TopBar
+        onImport={()=>setTool({kind:'import'})}
+        onHistory={()=>setTool({kind:'history'})}
+        theme={theme} onTheme={t=>{localStorage.setItem('aion.theme',t);setTheme(t);}}
+        palette={palette} onPalette={p=>{localStorage.setItem('aion.brain',p);setPalette(p);}}
         status={status}
         activeView={activeView}
         switchingVault={switchingVault || savingAutoMemory}
-        onToggleAutoMemory={handleAutoMemory}
+        onToggleAutoMemory={() => handleAutoMemory()}
         copiedPack={copiedPackTop}
         paused={paused}
         onToggleMotion={() => {
           localStorage.setItem('aion.motion', paused ? 'live' : 'paused');
           setPaused(!paused);
         }}
-        onSelectView={setActiveView}
+        onSelectView={v=>{
+          if(v==='sources')setSource(undefined);
+          if(v==='explore' && activeView==='home')setAskRequest(n=>n+1);
+          setActiveView(v);
+        }}
         onSwitchVault={handleSwitchVault}
         onOpenSearch={() => setPaletteOpen(true)}
         onOpenNewMemory={() => {
@@ -450,14 +527,28 @@ export function App() {
       />
 
       <main className="app-main">
+        {status && !switchingVault && <>
+          <ExploreView key={'explore'+status.vault_path} active={activeView==='explore'} askRequest={askRequest}
+            onOpen={handleOpenNote} onMap={paths=>{setHighlights(paths);setMapTarget(null);setActiveView('home');}}
+            navigate={setActiveView}/>
+          {activeView==='organize' && <OrganizeView key={'organize'+status.vault_path} onOpenNote={handleOpenNote}/>}
+          <SourcesView key={'source'+status.vault_path} initialId={source?.id} initialTurn={source?.turn}
+            onChange={refreshOriginals} active={activeView==='sources'} capture={<LiveCapture onChange={refreshOriginals}/>}/>
+        </>}
+        {activeView==='home' && !!highlights.length && <div className="lens-home">
+            <button onClick={()=>setActiveView('explore')}>Return to results ({highlights.length})</button>
+            <button onClick={()=>setHighlights([])} aria-label="Clear highlights"><X size={15}/></button>
+        </div>}
         {activeView === 'home' && (
           <CortexHero
             target={mapTarget}
             onLocated={() => setMapTarget(null)}
             status={status}
             allMemories={allMemories}
-            nodes={nodes}
-            paused={paused || drawerOpen || newModalOpen || paletteOpen}
+            nodes={mapNodes}
+            highlights={highlights}
+            palette={palette}
+            paused={paused || drawerOpen || newModalOpen || paletteOpen || !!tool}
             onOpenNote={handleOpenNote}
             onBrowse={navigateMemoriesWithFilter}
           />
@@ -518,6 +609,7 @@ export function App() {
       </main>
 
       <NoteDrawer
+        line={line} onOpen={handleOpenNote}
         open={drawerOpen}
         note={activeNote}
         loading={noteLoading}
@@ -528,8 +620,28 @@ export function App() {
           setDrawerOpen(false);
         }}
         onSaveMemory={handleSaveMemoryFromDrawer}
+        onHistory={path => setTool({ kind: 'history', path })}
         onSaveOverview={handleSaveOverview}
       />
+
+      {tool && status && (
+        !status.desktop || (tool.kind === 'import' && status.mode !== 'shared') ? (
+          <DesktopNotice importing={tool.kind === 'import'} desktop={status.desktop}
+            onClose={() => setTool(null)}
+            onSwitch={status.desktop && status.available_modes.includes('shared') ? () => {
+              setTool(null);
+              void handleSwitchVault('shared');
+            } : undefined} />
+        ) : tool.kind === 'import' ? (
+          <ImportDialog enabled={status.auto_memory} busy={savingAutoMemory}
+            onEnable={() => handleAutoMemory(true)} onClose={() => setTool(null)}
+            onSaved={path => showChangedNote(path, 'Fact imported')} />
+        ) : (
+          <HistoryDialog nodes={nodes} path={tool.path} enabled={!!status.history_enabled}
+            onEnabled={setHistoryEnabled} onClose={() => setTool(null)}
+            onRestored={path => showChangedNote(path, 'Version restored')} />
+        )
+      )}
 
       <MemoryModal
         open={newModalOpen}
@@ -544,6 +656,7 @@ export function App() {
         open={paletteOpen}
         nodes={nodes}
         onLocate={(path) => {
+          setHighlights([]);
           setMapTarget(path);
           setActiveView('home');
         }}

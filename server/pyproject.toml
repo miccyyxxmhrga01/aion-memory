@@ -14,10 +14,13 @@ dependencies = [
   "PyYAML>=6.0.2,<7",
   "filelock>=3.20,<4",
   "quickjs-ng==0.18.0.2",
+  "model2vec-rs==0.6.1",
+  "pypdf>=7.4.2,<8",
+  "defusedxml>=0.7.1,<1",
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=8,<10", "ruff>=0.12", "mypy>=1.15", "types-PyYAML>=6"]
+dev = ["pytest>=8,<10", "ruff>=0.12", "mypy>=1.15", "types-PyYAML>=6", "types-defusedxml"]
 
 [project.scripts]
 aion-memory = "aion_memory.__main__:main"

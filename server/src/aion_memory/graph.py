@@ -5,6 +5,7 @@ from __future__ import annotations
 import posixpath
 import re
 from collections.abc import Iterator
+from typing import TypedDict
 from unicodedata import normalize
 from urllib.parse import unquote
 
@@ -41,9 +42,15 @@ def _key(name: str) -> str:
     return normalize("NFC", name.strip()).casefold().removesuffix(".md")
 
 
+class MemoryNode(TypedDict):
+    path: str
+    title: str
+    links: list[str]
+
+
 def memory_nodes(
     entries: list[tuple[Note, str]], root_name: str, excluded: set[str]
-) -> list[dict[str, object]]:
+) -> list[MemoryNode]:
     """Return directed links only within this snapshot. Never open a link target."""
     paths = {_key(note.path): note.path for note, _ in entries}
     titles: dict[str, str | None] = {}
@@ -66,7 +73,7 @@ def memory_nodes(
         name = posixpath.normpath(name.lstrip("/")).removeprefix(_key(root_name) + "/")
         return paths.get(name)
 
-    nodes: list[dict[str, object]] = []
+    nodes: list[MemoryNode] = []
     for note, display in entries:
         links = {
             path

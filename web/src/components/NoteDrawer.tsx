@@ -1,8 +1,9 @@
-import { Eye, Pencil, Save, X } from 'lucide-react';
+import { Eye, History, Pencil, Save, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { Importance, MemoryNote, SaveMemoryPayload } from '../types';
 import { renderMarkdownHtml } from '../utils/markdown';
 import { usePanelFocus } from './usePanelFocus';
+import { Connections } from './Connections';
 
 interface NoteDrawerProps {
   open: boolean;
@@ -11,6 +12,9 @@ interface NoteDrawerProps {
   saving: boolean;
   assistants: string[];
   onClose: () => void;
+  onHistory: (path: string) => void;
+  onOpen: (path:string)=>void;
+  line?: number;
   onSaveMemory: (payload: SaveMemoryPayload) => Promise<void>;
   onSaveOverview: (name: string, content: string) => Promise<void>;
 }
@@ -22,6 +26,8 @@ export function NoteDrawer({
   saving,
   assistants,
   onClose,
+  onHistory,
+  onOpen, line,
   onSaveMemory,
   onSaveOverview,
 }: NoteDrawerProps) {
@@ -51,7 +57,7 @@ export function NoteDrawer({
   useEffect(() => {
     if (!open) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape' && !document.querySelector('dialog[open]')) onClose();
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
@@ -157,7 +163,7 @@ export function NoteDrawer({
           </div>
         </div>
 
-        <div className="drawer-body">
+        <div className="drawer-body" key={note?.path}>
           {loading ? (
             <div className="empty-state">Fetching memory note...</div>
           ) : !note ? (
@@ -252,6 +258,8 @@ export function NoteDrawer({
             </div>
           ) : (
             <div>
+              {line && <blockquote className="lens-quote"><small>Source · line {line}</small>
+                {note.markdown.split(/\r?\n/)[line-1] || 'The cited line has changed.'}</blockquote>}
               {note.metadata.tags.length > 0 && (
                 <div className="lobe-pill-row" style={{ marginBottom: 14 }}>
                   {note.metadata.tags.map((tag) => (
@@ -267,6 +275,8 @@ export function NoteDrawer({
                   __html: renderMarkdownHtml(note.content || note.markdown),
                 }}
               />
+              {!note.is_overview && <Connections path={note.path} open={onOpen}
+                link={p=>{setLinksInput(p);setEditing(true);}}/>}
             </div>
           )}
         </div>
@@ -276,6 +286,12 @@ export function NoteDrawer({
             <span className="panel-meta">
               Created {note.metadata.created} · Updated {note.metadata.updated}
             </span>
+            {!editing && !note.is_overview && (
+              <button type="button" className="btn" aria-haspopup="dialog"
+                disabled={loading || saving} onClick={() => onHistory(note.path)}>
+                <History size={14} /> Version history
+              </button>
+            )}
             {editing && (
               <button
                 type="button"

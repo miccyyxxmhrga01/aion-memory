@@ -1,0 +1,513 @@
+.app-shell[data-theme='plum'] {
+  --cyan: #e4bdff;
+  --cyan-soft: #db9fff22;
+  --bg: #100c1a;
+  --surface: #211831d9;
+  --surface-strong: #2d1b3e;
+  --surface-hover: #322147;
+  --text-secondary: #dccbe9;
+  --border: #d7aeff30;
+  --text-muted: #b398bd;
+  --lens-tint: #45204a6e;
+}
+.app-shell[data-theme='spruce'] {
+  --cyan: #8bf1bf;
+  --cyan-soft: #8dfbb525;
+  --bg: #061211;
+  --surface: #0d2321df;
+  --surface-strong: #112925;
+  --surface-hover: #163832;
+  --text-secondary: #bcdad5;
+  --border: #a0ffdb32;
+  --text-muted: #84aea0;
+  --lens-tint: #10433877;
+}
+.app-shell:not([data-theme='night']) {
+  background-image: radial-gradient(ellipse at 0 0, var(--lens-tint), transparent 80%);
+}
+.app-shell:not([data-theme='night']) :is(.topbar-wrap, .dashboard-dialog, .drawer-panel) {
+  background: var(--bg);
+}
+.app-shell:not([data-theme='night']) .bar-new {
+  background: var(--cyan);
+}
+.app-shell:not([data-theme='night']) .nav-tab[aria-current] {
+  color: var(--cyan);
+}
+.app-shell:not([data-theme='night']) .cortex-map {
+  background: radial-gradient(ellipse, var(--lens-tint), transparent 85%);
+}
+.nav-tabs {
+  gap: clamp(14px, 1.6vw, 30px);
+}
+.nav-tab {
+  white-space: nowrap;
+}
+.lens-preference {
+  margin: 14px 0;
+}
+.lens-question input {
+  background: transparent;
+  min-width: 0;
+  border: none;
+  flex: 1;
+  outline: none;
+}
+.lens-question form:focus-within {
+  border-color: var(--cyan);
+}
+.lens-question input::placeholder {
+  color: #a0b3ce;
+}
+.app-main > .lens[hidden] {
+  display: none;
+}
+.app-main > .lens {
+  width: min(1100px, 100%);
+  align-self: center;
+}
+.lens-scroll-y {
+  overflow: auto;
+  min-height: 0;
+  scrollbar-gutter: stable;
+  flex: 1;
+  padding: 0 8px 50px 2px;
+}
+.lens-question form {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 9px 10px 9px 18px;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: 16px;
+}
+.lens-question form svg,
+.lens-cite > span:first-child {
+  color: var(--cyan);
+}
+.lens-question input {
+  font-size: 16px;
+}
+.lens-tabs,
+.lens-wave-key,
+.lens-examples,
+.lens-controls,
+.lens-subhead {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.lens-tabs {
+  flex-wrap: nowrap;
+  overflow: auto;
+  gap: clamp(16px, 3vw, 35px);
+  border-bottom: 1px solid var(--border);
+}
+.lens-tabs button {
+  flex: none;
+  font-weight: 500;
+  color: var(--text-secondary);
+  padding: 18px 0 13px;
+  font-size: 14px;
+  border-bottom: 2px solid transparent;
+}
+.lens-tabs [aria-pressed='true'] {
+  color: var(--cyan);
+  border-color: currentColor;
+}
+.lens-controls {
+  align-items: end;
+  padding: 18px 0;
+  gap: 10px;
+  row-gap: 12px;
+}
+.lens-controls label {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-weight: 500;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+.lens .lens-check {
+  display: flex;
+  align-items: center;
+  flex-direction: row;
+  gap: 6px;
+  color: var(--text-secondary);
+  font-size: 13px;
+  min-height: 32px;
+}
+.lens input[type='checkbox'] {
+  accent-color: var(--cyan);
+  width: 15px;
+  height: 15px;
+  margin: 0;
+}
+.lens-controls select,
+.lens-controls input[type='date'],
+.lens-preference select {
+  border: 1px solid var(--border-strong);
+  color: var(--text);
+  font-size: 13px;
+  border-radius: 8px;
+  background: var(--bg);
+  height: 34px;
+  max-width: 174px;
+  padding: 0 9px;
+  min-width: 90px;
+}
+.lens-controls small {
+  margin-left: auto;
+  line-height: 34px;
+}
+.lens small,
+.lens-hint,
+.lens-connections small,
+.lens-quote small {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--text-secondary);
+}
+.lens h2,
+.lens-live h2,
+.lens-connections h3 {
+  font: 600 21px/1.3 var(--font-display);
+  margin: 0;
+}
+.lens-start {
+  margin: clamp(28px, 7vh, 85px) auto 0;
+  max-width: 720px;
+}
+.lens-start h2 {
+  font-size: clamp(25px, 3vw, 33px);
+  letter-spacing: -0.035em;
+}
+.lens-start p,
+.lens-live p,
+.lens-live ol {
+  max-width: 66ch;
+  color: var(--text-secondary);
+  line-height: 1.75;
+}
+.lens-start h3,
+.lens-live h3 {
+  font-size: 15px;
+  margin-top: 32px;
+}
+.lens-examples,
+.lens-wave-key {
+  gap: 7px;
+  margin: 14px 0 22px;
+}
+.lens-examples button,
+.lens-wave-key button {
+  font-size: 13px;
+  line-height: 1.4;
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--text-secondary);
+  padding: 7px 12px;
+  border-radius: 18px;
+}
+.lens-wave-key {
+  max-height: 128px;
+  overflow: auto;
+}
+.lens-wave-key [aria-pressed='true'] {
+  border-color: currentColor;
+}
+.lens-subhead {
+  margin: 14px 0;
+  justify-content: flex-start;
+}
+.lens-subhead h2 {
+  overflow-wrap: anywhere;
+}
+.lens-subhead .btn-primary {
+  margin-left: auto;
+}
+.lens-event {
+  display: grid;
+  grid-template-columns: 110px 1fr;
+  align-items: center;
+  gap: 16px;
+}
+.lens-event time {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-secondary);
+}
+.lens-event button,
+.lens-cite,
+.lens-link,
+.lens-link-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.lens-event button {
+  position: relative;
+  border-left: 1px solid var(--border-strong);
+  padding: 13px 22px;
+}
+.lens-event button:before {
+  content: '';
+  position: absolute;
+  left: -4px;
+  width: 7px;
+  height: 7px;
+  top: 21px;
+  background: var(--cyan);
+  border-radius: 50%;
+  box-shadow: 0 0 8px var(--cyan-glow);
+}
+.lens-event small,
+.lens-cite span span,
+.lens-link small,
+.lens-quote small {
+  display: block;
+  margin-top: 3px;
+}
+.lens-cite {
+  display: grid;
+  grid-template-columns: 25px minmax(0, 1fr) 20px;
+  width: 100%;
+  line-height: 1.7;
+  align-items: start;
+  padding: 15px 10px;
+  border-top: 1px solid var(--border);
+}
+.lens-cite span span {
+  color: var(--text-secondary);
+  max-width: 90ch;
+}
+.lens-cite b,
+.lens-event b {
+  font-size: 15px;
+  font-weight: 550;
+}
+.lens-cite small {
+  margin-left: 6px;
+}
+.lens-scroll {
+  overflow: auto;
+  max-width: 100%;
+  border-block: 1px solid var(--border);
+  padding: 10px 0;
+}
+.lens-waves {
+  display: block;
+  min-width: 100%;
+  max-height: 320px;
+}
+.lens-waves text {
+  fill: var(--text-secondary);
+  font: 11px var(--font-mono);
+}
+.lens-waves [role='button'] {
+  cursor: pointer;
+  stroke: transparent;
+  stroke-width: 8;
+}
+.lens-waves [role='button']:is(:hover, :focus-visible) {
+  stroke: var(--border-strong);
+  r: 7;
+}
+.lens-table {
+  border-collapse: collapse;
+  width: 100%;
+  font-variant-numeric: tabular-nums;
+}
+.lens-table th {
+  text-align: left;
+  white-space: nowrap;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-secondary);
+  padding: 7px 14px;
+}
+.lens-table th:first-child {
+  position: sticky;
+  left: 0;
+  background: var(--bg);
+  white-space: normal;
+  overflow-wrap: anywhere;
+  min-width: 110px;
+  max-width: 210px;
+}
+.lens-table td {
+  border: 1px solid var(--border);
+}
+.lens-table td button {
+  width: 100%;
+  min-width: 66px;
+  padding: 10px 14px;
+  text-align: right;
+  border-radius: 3px;
+}
+.lens-table td button:disabled {
+  color: var(--text-muted);
+  opacity: 0.6;
+  cursor: auto;
+}
+.lens-table td i {
+  display: inline-block;
+  border-radius: 50%;
+  aspect-ratio: 1;
+  background: var(--cyan);
+  margin-right: 10px;
+  vertical-align: middle;
+}
+.lens-table td button:enabled:hover {
+  outline: 1px solid var(--cyan);
+}
+.lens-link {
+  color: var(--cyan);
+  padding: 7px 0;
+  font-size: 13px;
+}
+.lens-connections {
+  border-top: 1px solid var(--border-strong);
+  margin-top: 24px;
+  padding-top: 16px;
+}
+.lens-connections h3 {
+  font-size: 18px;
+}
+.lens-connections h4 {
+  font-size: 13px;
+  margin: 15px 0 5px;
+}
+.lens-quote {
+  margin: 0 0 22px;
+  padding: 9px 14px 13px;
+  border-left: 2px solid var(--cyan);
+  background: var(--cyan-soft);
+  overflow-wrap: anywhere;
+}
+.lens-quote small {
+  margin: 0 0 5px;
+}
+.lens-live {
+  padding: 24px 14px;
+  overflow: auto;
+  max-width: 750px;
+}
+.lens-live code {
+  overflow-wrap: anywhere;
+  color: var(--cyan);
+}
+.lens-live h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.lens-live [role='alert'],
+.lens [role='alert'] {
+  color: var(--danger);
+}
+.lens :is(button, input, select):focus-visible,
+.lens-link:focus-visible {
+  outline: 2px solid var(--cyan);
+  outline-offset: -2px;
+}
+.lens-question input:focus-visible {
+  outline: 0;
+}
+@media (hover: hover) {
+  .lens-event button:hover,
+  .lens-cite:hover,
+  .lens-examples button:hover,
+  .lens-wave-key button:hover {
+    background: var(--surface-hover);
+  }
+  .lens-link:hover {
+    text-decoration: underline;
+  }
+}
+@media (max-width: 1140px) {
+  .nav-tabs {
+    gap: 14px;
+  }
+  .topbar {
+    padding-inline: 14px;
+    grid-template-columns: auto 1fr auto;
+  }
+  .wide-label {
+    display: none;
+  }
+}
+@media (max-width: 930px) {
+  .topbar {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 2px 6px;
+    padding: 8px 14px 0;
+  }
+  .nav-tabs {
+    grid-row: 2;
+    grid-column: 1/-1;
+    overflow-x: auto;
+    min-width: 0;
+    height: 38px;
+    gap: 20px;
+    justify-content: safe center;
+    scrollbar-width: thin;
+  }
+  .nav-tab {
+    flex: none;
+  }
+}
+@media (max-width: 620px) {
+  .lens-controls {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .lens-controls select,
+  .lens-controls input[type='date'] {
+    min-width: 0;
+    width: 100%;
+    max-width: none;
+  }
+  .lens-tabs button,
+  .lens-question input {
+    font-size: 13px;
+  }
+  .lens-event {
+    grid-template-columns: 82px minmax(0, 1fr);
+    gap: 7px;
+  }
+  .lens-event button {
+    padding: 10px 8px 10px 14px;
+  }
+  .lens-event time {
+    font-size: 11px;
+  }
+  .lens-cite {
+    padding-inline: 0;
+    gap: 5px;
+  }
+  .lens-cite small {
+    display: block;
+    margin: 0;
+  }
+  .lens-question form {
+    padding: 7px 7px 7px 12px;
+    gap: 6px;
+  }
+  .lens-scroll-y {
+    padding-right: 0;
+  }
+  .lens-wave-key {
+    max-height: 100px;
+  }
+  .lens-scroll {
+    max-height: 48vh;
+  }
+}

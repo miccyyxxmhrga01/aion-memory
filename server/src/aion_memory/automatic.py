@@ -237,7 +237,9 @@ def _review(note: Note) -> CaptureResult:
     )
 
 
-def capture(vault: SharedVault, item: Candidate) -> CaptureResult:
+def capture(
+    vault: SharedVault, item: Candidate, *, extra_tags: tuple[str, ...] = ()
+) -> CaptureResult:
     """Check and commit in the same writer lock, including across assistant processes."""
     with vault.write_lock():
         if not enabled(vault):
@@ -287,7 +289,7 @@ def capture(vault: SharedVault, item: Candidate) -> CaptureResult:
             links.append(entities[0].path)
 
         kind: Kind = "core"
-        tags = ["auto-memory", item.category]
+        tags = ["auto-memory", item.category, *extra_tags]
         content = item.fact
         if item.category == "project":
             kind = "entity"

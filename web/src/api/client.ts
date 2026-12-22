@@ -10,6 +10,7 @@ import type {
   SaveMemoryPayload,
   VaultMode,
   VaultStatus,
+  VersionList,
 } from '../types';
 
 export class ApiError extends Error {
@@ -23,7 +24,7 @@ export class ApiError extends Error {
   }
 }
 
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
+export async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(path, {
     ...init,
     headers: {
@@ -76,6 +77,31 @@ export const api = {
 
   captureDesktopFact(body: string): Promise<CaptureResult> {
     return request<CaptureResult>('/api/desktop/capture', { method: 'POST', body });
+  },
+
+  setHistory(enabled: boolean) {
+    return request<{ enabled: boolean }>('/api/desktop/history/settings', {
+      method: 'POST', body: JSON.stringify({ enabled }),
+    });
+  },
+
+  listVersions(path: string) {
+    return request<VersionList>('/api/desktop/history', {
+      method: 'POST', body: JSON.stringify({ action: 'list', path }),
+    });
+  },
+
+  readVersion(path: string, revision: string) {
+    return request<{ revision: string; markdown: string }>('/api/desktop/history', {
+      method: 'POST', body: JSON.stringify({ action: 'read', path, revision }),
+    });
+  },
+
+  changeVersions(command: { path: string; expected: string } &
+    ({ action: 'restore'; revision: string } | { action: 'forget' })) {
+    return request<unknown>('/api/desktop/history', {
+      method: 'POST', body: JSON.stringify(command),
+    });
   },
 
   getWorkspaceMemories() {

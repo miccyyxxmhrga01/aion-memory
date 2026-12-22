@@ -1,5 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react';
-import { Activity, ArrowUpRight, X } from 'lucide-react';
+import { useEffect, useId, useState } from 'react';
 import type { MemoryKind, MemorySummaryItem, VaultStatus } from '../types';
 
 interface Props {
@@ -16,9 +15,9 @@ const types = [
 const ranges = { '12h': 12, '24h': 24, '7d': 7 };
 type Range = keyof typeof ranges;
 
-function ActivityGraph({ notes }: Pick<Props, 'notes'>) {
+function ActivityGraph({ notes, status }: Pick<Props, 'notes' | 'status'>) {
   const id = useId();
-  const [range, setRange] = useState<Range>('12h');
+  const [range, setRange] = useState<Range>('7d');
   const [current, setCurrent] = useState(() => new Date());
   const [cursor, setCursor] = useState<number | null>(null);
   useEffect(() => {
@@ -62,7 +61,8 @@ function ActivityGraph({ notes }: Pick<Props, 'notes'>) {
     <div className="activity-chart">
       <div className="activity-heading">
         <h3 title="Notes grouped by their latest edit time">
-          {selected ? describe(selected) : 'Memory activity'}
+          {selected ? describe(selected) : (status?.counts.total ?? 0) > notes.length
+            ? 'Activity · latest ' + notes.length : 'Activity'}
         </h3>
         <div className="activity-ranges" role="group" aria-label="Activity period">
           {(Object.keys(ranges) as Range[]).map((key) =>
@@ -95,14 +95,14 @@ function ActivityGraph({ notes }: Pick<Props, 'notes'>) {
         ) : null)}
       </div>
       <div className="activity-times" aria-hidden="true">
-        {[0, .25, .5, .75, 1].map((position) =>
+        {(daily ? [0, 1/3, 2/3, 1] : [0, .25, .5, .75, 1]).map((position) =>
           <span key={position}>{bins[Math.round(position * (count - 1))].label}</span>)}
       </div>
     </div>
   );
 }
 
-function Readouts({ notes, status, onBrowse }: Props) {
+export function VaultActivity({ notes, status, onBrowse }: Props) {
   const counts = status?.counts;
   const total = counts?.total || 0;
   const byAuthor = new Map<string, number>();
@@ -110,69 +110,40 @@ function Readouts({ notes, status, onBrowse }: Props) {
     if (assistant) byAuthor.set(assistant, (byAuthor.get(assistant) || 0) + 1);
   }
   const authors = [...byAuthor].sort((a, b) => b[1] - a[1]).slice(0, 3);
-  let angle = 0;
-  const segments = types.map(({ type, color }) => {
-    const start = angle;
-    angle += (counts?.[type] || 0) / Math.max(1, total) * 360;
-    return `${color} ${start}deg ${Math.max(start, angle - 3)}deg, transparent 0 ${angle}deg`;
-  });
   return (
     <>
       <div className="activity-total">
         <button type="button" aria-label={`Browse all ${total} memories`} onClick={() => onBrowse({})}
-          className="activity-donut" style={{ background: total ? `conic-gradient(${segments.join(',')})` : 'var(--border)' }}>
-          <span><b>{total}</b>Memories</span>
+          className="activity-count">
+          <b>{total.toLocaleString()}</b> {total === 1 ? 'memory' : 'memories'}
         </button>
+        <div className="activity-split" aria-hidden="true">
+          {types.map(({ type, color }) => counts?.[type]
+            ? <i key={type} style={{ flex: counts[type], background: color }} /> : null)}
+        </div>
         <div className="activity-legend">
           {types.map(({ name, type, color }) => (
             <button type="button" key={type} onClick={() => onBrowse({ type })}>
-              <i style={{ background: color }} />{name}<b>{counts?.[type] ?? 0}</b>
+              <i style={{ background: color }} />{name}<b>{counts?.[type].toLocaleString() ?? 0}</b>
             </button>
           ))}
         </div>
       </div>
-      <ActivityGraph notes={notes} />
+      <ActivityGraph notes={notes} status={status} />
       <div className="activity-authors">
         <div className="activity-heading">
-          <h3>By assistant</h3>
+          <h3>Assistants</h3>
           {total > notes.length && <small>Latest {notes.length}</small>}
         </div>
         {!authors.length && <span>No attributed notes</span>}
         {authors.map(([name, amount], i) => (
           <button type="button" key={name} onClick={() => onBrowse({ assistant: name })}>
-            {name}
+            <strong title={name}>{name}</strong>
             <span><i style={{ width: amount * 100 / notes.length + '%', background: types[i].color }} /></span>
             <b>{amount}</b>
           </button>
         ))}
       </div>
     </>
-  );
-}
-
-export function VaultActivity(props: Props) {
-  const activity = useRef<HTMLDialogElement>(null);
-  const [opened, setOpened] = useState(false);
-  return (
-    <section aria-label="Vault statistics" className="vault-stats">
-      <div className="vault-readouts"><Readouts {...props} /></div>
-      <button type="button" className="activity-link" aria-haspopup="dialog"
-        onClick={() => { setOpened(true); activity.current?.showModal(); }}>
-        <Activity size={15} /> Memory activity <ArrowUpRight size={14} />
-      </button>
-      <dialog ref={activity} className="dashboard-dialog" aria-labelledby="activity-title"
-        onClose={() => setOpened(false)}
-        onClick={(event) => { if (event.target === event.currentTarget) activity.current?.close(); }}>
-        <section>
-          <div className="dialog-top">
-            <h2 id="activity-title">Vault activity</h2>
-            <button className="bar-icon" aria-label="Close activity" onClick={() => activity.current?.close()}>
-              <X size={18} />
-            </button>
-          </div>
-          {opened && <Readouts {...props} />}
-        </section>
-      </dialog>
-    </section>
   );
 }

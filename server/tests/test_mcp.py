@@ -24,6 +24,9 @@ async def exercise(folder: Path) -> None:
             "search_memories",
             "read_memory",
             "list_recent_memories",
+            "ask_aion",
+            "related_memories",
+            "memory_insights",
         }
         assert set(schemas["save_memory"]["required"]) == {
             "title",
@@ -33,7 +36,7 @@ async def exercise(folder: Path) -> None:
             "tags",
             "links",
         }
-        print("Connected to all four MCP tools.")
+        print("Connected to all seven standalone MCP tools.")
         args = {
             "title": "Smoke test review",
             "type": "core",
@@ -59,6 +62,14 @@ async def exercise(folder: Path) -> None:
         assert not result.is_error and result.structured_content is not None
         hit = result.structured_content["result"][0]
         assert hit["path"] == path and "crescent" in hit["snippet"] and hit["score"] > 0
+        answer = await client.call_tool(
+            "ask_aion", {"question": {"query": "crescent", "tag": "smoke-check"}}
+        )
+        assert answer.structured_content and answer.structured_content["sources"][0]["path"] == path
+        stats = await client.call_tool("memory_insights", {"filters": {"tag": "smoke-check"}})
+        assert stats.structured_content and stats.structured_content["total"] == 1
+        links = await client.call_tool("related_memories", {"path": path})
+        assert links.structured_content and "suggestions" in links.structured_content
 
         args["content"] = "The crescent preview now uses two cards."
         updated = await client.call_tool("save_memory", args)

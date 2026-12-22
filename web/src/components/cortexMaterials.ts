@@ -1,270 +1,139 @@
-import * as THREE from 'three';
+import { CatmullRomCurve3, Vector3 } from 'three';
+import { addRoots, peripheralFibers } from './nerveStrands';
 
-export type BrainPart = 'Cortex' | 'Cerebellum' | 'Stem';
-export type BrainMeshes = Record<BrainPart, THREE.BufferGeometry>;
-
-export function signalState() {
-  return {
-    time: { value: 0 },
-    scale: { value: 1 },
-    focusPoint: { value: new THREE.Vector3() },
-    impulse: { value: new THREE.Vector3(0, 0, 2) },
-  };
-}
-type Signals = ReturnType<typeof signalState>;
-
-// Light travels through the volume in local coordinates. Interaction uses
-// projected coordinates, so a ripple always starts directly under the pointer.
-const signals = /* glsl */ `
-  uniform float time;
-  uniform vec3 focusPoint, impulse;
-  float activity(vec3 p, vec2 uv) {
-    float d = length(p - vec3(-.81,.17,.27));
-    float w = abs(fract(.44*d - .315*time)-.5);
-    float j = abs(fract(.47*length(p-vec3(.65,-.26,-.33))-.233*time)-.5);
-    float wave = .81*exp(-435.*w*w) + .67*exp(-510.*j*j);
-    float near = distance(uv,focusPoint.xy);
-    float flare = distance(uv,impulse.xy)-impulse.z*1.12;
-    return wave + focusPoint.z*exp(-17.*near*near)*(1.48+.24*sin(26.*near-time*7.))
-          + 2.1*exp(-245.*flare*flare)*(1.-smoothstep(.0,1.22,impulse.z));
-  }
-  vec3 pigment(vec3 p) {
-    float t = p.x + .115*sin(5.*p.y+5.*p.z) - .45*p.y;
-    vec3 c = mix(vec3(.033,.34,1.),vec3(.027,.79,1.),.5+.5*sin(6.*p.x-4.*p.z+5.*p.y));
-    c = mix(c,vec3(.52,.18,1.),smoothstep(-.48,.25,t));
-    c = mix(c,vec3(1.,.21,.51),smoothstep(.04,.64,t));
-    return mix(c,vec3(1.,.44,.095),smoothstep(.34,.91,t));
-  }
-`;
-
-const surfaceVertex = /* glsl */ `
-  attribute float _groove;
-  varying float groove;
-  varying vec3 p, n, eye;
-  varying vec2 uvScreen;
-  void main() {
-    groove = _groove;
-    p = position;
-    n = normalMatrix*normal;
-    vec4 mv = modelViewMatrix*vec4(position,1.);
-    eye = -mv.xyz;
-    gl_Position = projectionMatrix*mv;
-    uvScreen = gl_Position.xy/gl_Position.w;
-  }
-`;
-
-const surfaceFragment = /* glsl */ `
-  ${signals}
-  varying float groove;
-  varying vec3 p, n, eye;
-  varying vec2 uvScreen;
-  float gaussian(float x) { return exp(-x*x); }
-  void main() {
-    vec3 N = normalize(n), V = normalize(eye);
-    float rim = clamp(1.-dot(V,N),0.,1.);
-    float flash = activity(p,uvScreen);
-    vec3 hue = pigment(p);
-    float light = max(0.,dot(N, normalize(vec3(-.54,.81,.22))));
-    float reflectance = max(0.,dot(N,normalize(V+vec3(-.81,.52,.12))));
-    float haze = .5+.5*sin(p.x*18.+2.1*sin(p.z*13.+p.y*18.));
-    float edge = .78*pow(rim,3.8)+.22*rim;
-    float shine = .073 + .062*haze + .087*light + edge + .24*pow(reflectance,16.);
-    float fade = 1.;
-    #ifdef Cortex
-      shine *= (.82 + .25*flash)*(1.-.74*groove);
-      shine += .08*gaussian((groove-.45)*8.);
-    #endif
-    #ifdef Cerebellum
-      hue = mix(vec3(.35,.28,1.),vec3(1.,.54,.24),smoothstep(.38,.9,p.x));
-      shine *= .65;
-      float fold = p.y-.052*p.x+.013*sin(13.*p.z+4.*p.x)+.007*cos(24.*p.x);
-      float contour = .5+.5*cos(fold*232.);
-      shine += pow(contour,5.)*(.37+.34*rim+.17*flash);
-    #endif
-    #ifdef Stem
-      hue = mix(vec3(.49,.2,1.),vec3(1.,.48,.17),smoothstep(-1.,-.32,p.y));
-      shine = .15+.48*edge+.48*groove + .34*pow(reflectance,14.) + flash*.19;
-      fade = smoothstep(-1.08,-.938,p.y);
-    #endif
-    vec3 base = vec3(.011,.033,.102) + hue*shine;
-    base += (.11*pow(reflectance,25.)+.24*pow(rim,7.)) * vec3(.64,.86,1.);
-    gl_FragColor = vec4(base*fade,fade);
-  }
-`;
-
-const sparkVertex = /* glsl */ `
-  ${signals}
-  uniform float scale;
-  attribute vec3 tint, direction;
-  attribute vec2 spark;
-  varying vec3 energy;
-  void main() {
-    vec4 mv = modelViewMatrix*vec4(position,1.);
-    gl_Position = projectionMatrix*mv;
-    float lit = activity(position,gl_Position.xy/gl_Position.w);
-    float face = dot(normalize(-mv.xyz),normalize(normalMatrix*direction));
-    float visible = .034+.966*smoothstep(-.49,.09,face);
-    float flicker = .5+.5*sin(3.6*time+spark.y*62.);
-    float fire = .65+.26*flicker+.73*lit;
-    energy = tint*fire*visible;
-    gl_PointSize = max(1.,spark.x*scale*(.90+.065*flicker+.16*lit)*4.55/(-mv.z));
-  }
-`;
-const sparkFragment = /* glsl */ `
-  varying vec3 energy;
-  void main() {
-    vec2 q = gl_PointCoord*2.-1.;
-    float r = length(q);
-    if(r>1.) discard;
-    gl_FragColor = vec4(energy*exp(-5.4*r*r),0.);
-  }
-`;
-
-const fiberVertex = /* glsl */ `
-  ${signals}
-  attribute vec3 tint, direction;
-  attribute vec3 strand;
-  varying vec3 signal, energy;
-  void main() {
-    vec4 mv = modelViewMatrix*vec4(position,1.);
-    gl_Position = projectionMatrix*mv;
-    float facing = dot(normalize(normalMatrix*direction), normalize(-mv.xyz));
-    float lit = activity(position,gl_Position.xy/gl_Position.w);
-    float depth = .07 + .93*smoothstep(-.62,.13,facing);
-    energy = tint*depth*(.93+.99*lit);
-    signal = strand;
-  }
-`;
-
-const fiberFragment = /* glsl */ `
-  varying vec3 signal, energy;
-  uniform float time;
-  void main() {
-    float progress = fract(time*(.43+.49*signal.y)+signal.y*53.) * 2.4 - .55;
-    float d = progress - signal.x;
-    float photon = .96*exp(-345.*d*d)+.29*exp(-40.*d*d);
-    gl_FragColor = vec4(energy*signal.z*(1.+photon*4.7),0.);
-  }
-`;
-
-type Node = {
-  p: THREE.Vector3;
-  normal: THREE.Vector3;
-  tint: THREE.Vector3;
-  phase: number;
+export type Region = 'brain' | 'spine' | 'nerve';
+export type Thread = {
+  region: Region;
+  color: number;
+  weight: number;
+  points: Vector3[];
+  fibers: Vector3[][];
 };
+type Profile = [number, number][];
+export type AddThread = (region: Region, color: number, weight: number, path: Vector3[]) => void;
 
-const colors = [
-  [0.04, .68, 1], [.14, .31, 1], [.68, .17, 1], [1, .22, .51], [1, .44, .094], [.06, .91, 1],
-].map(([r,g,b]) => new THREE.Vector3(r,g,b));
+// The profile is drawn in a 700 × 910 space. Each fold wraps around one
+// hemisphere. The transverse arcs connect both sides over the crown.
+const folds: [number, Profile][] = [
+  [0, [[32,267],[25,224],[42,180],[70,140],[115,103],[157,87],[205,59],[247,58]]],
+  [1, [[247,58],[289,40],[331,43],[368,31],[411,37],[453,47],[494,67]]],
+  [2, [[494,67],[539,78],[585,110],[619,154],[637,190]]],
+  [3, [[637,190],[663,231],[671,276],[657,310],[632,350],[586,367],[533,362]]],
+  [4, [[533,362],[490,382],[442,380],[408,392],[360,400]]],
+  [5, [[360,400],[313,420],[261,411],[232,388],[221,356],[233,314],[274,272],[318,256]]],
+  [0, [[233,314],[198,299],[146,312],[108,301],[67,300],[32,267]]],
+  [0, [[42,180],[97,166],[130,132],[179,134],[209,114],[205,59]]],
+  [0, [[32,267],[82,232],[121,244],[160,225],[184,193],[222,195],[246,178]]],
+  [1, [[97,166],[128,195],[160,225],[173,272],[198,299]]],
+  [0, [[108,301],[121,244],[109,215],[128,195]]],
+  [1, [[247,58],[264,99],[246,138],[246,178],[273,207],[274,272]]],
+  [1, [[179,134],[184,193],[209,223],[244,231],[274,272]]],
+  [1, [[331,43],[313,87],[327,130],[306,169],[319,210],[318,256]]],
+  [1, [[209,114],[264,99],[313,87],[363,103],[400,88],[411,37]]],
+  [2, [[494,67],[449,104],[415,146],[425,187],[386,217],[353,253],[318,256]]],
+  [1, [[246,138],[306,169],[367,154],[415,146]]],
+  [1, [[363,103],[367,154],[352,183],[386,217]]],
+  [2, [[539,78],[532,134],[502,159],[473,182],[474,227],[448,263]]],
+  [2, [[449,104],[483,125],[532,134],[566,168],[619,154]]],
+  [3, [[637,190],[588,213],[554,201],[520,227],[474,227],[425,187]]],
+  [3, [[671,276],[627,288],[582,264],[546,286],[505,266],[448,263]]],
+  [3, [[566,168],[554,201],[582,264],[588,319],[632,350]]],
+  [3, [[533,362],[524,324],[546,286],[520,227]]],
+  [5, [[233,314],[286,318],[339,295],[385,301],[448,263],[470,323],[524,324]]],
+  [5, [[261,411],[288,371],[286,318],[318,256]]],
+  [5, [[313,420],[350,362],[339,295],[353,253]]],
+  [5, [[221,356],[288,371],[350,362],[401,346],[470,323],[490,382]]],
+  [4, [[408,392],[401,346],[385,301],[353,253]]],
+];
+const cerebellum: Profile[] = [
+  [[376,390],[419,372],[471,363],[536,362],[583,383],[600,422],[586,460],[549,487],[501,493],[452,479],[416,445],[376,390]],
+  [[376,390],[437,411],[499,400],[552,395],[600,422]],
+  [[416,445],[463,436],[525,442],[569,433],[600,422]],
+  [[452,479],[507,464],[549,487]],
+  [[471,363],[499,400],[525,442],[507,464]],
+  [[536,362],[552,395],[569,433],[586,460]],
+];
 
-function anatomy(meshes: BrainMeshes, uniforms: Signals) {
-  // Stable sample positions for the real memory markers and surface dust.
-  let seed = 109;
-  function random() {
-    seed = (Math.imul(1664525, seed) + 1013904223) >>> 0;
-    return seed / 4294967296;
-  }
-  const positions: number[] = [], normals: number[] = [], tints: number[] = [], sizes: number[] = [];
-  const links: number[] = [], directions: number[] = [], shades: number[] = [], strands: number[] = [];
-
-  function point(node: Node, diameter: number) {
-    node.p.toArray(positions, positions.length);
-    node.normal.toArray(normals, normals.length);
-    node.tint.toArray(tints, tints.length);
-    sizes.push(diameter, node.phase);
-  }
-
-  function sample(part: BrainPart, lift: number): Node {
-    const vertices = meshes[part].getAttribute('position');
-    const p = new THREE.Vector3().fromBufferAttribute(vertices, Math.floor(random()*vertices.count));
-    const normal = p.clone();
-    if (part === 'Cortex') normal.y -= .22;
-    if (part === 'Cerebellum') normal.sub(new THREE.Vector3(.515,-.403,0));
-    if (part === 'Stem') normal.set(p.x-.06+.26*p.y, 0, p.z);
-    normal.normalize();
-    p.addScaledVector(normal,lift);
-    const hue = p.x-.33*p.y+.55*(random()-.5);
-    let index = hue > .31 ? 4 : hue > -.04 ? 2 : hue > -.31 ? 1 : 0;
-    if (random()<.54) index = Math.floor(random()*colors.length);
-    return { p, normal, tint: colors[index], phase: random() };
-  }
-
-  const hubs: Node[] = [];
-  for (let tries=0; tries<1500 && hubs.length<127; tries++) {
-    const node = sample('Cortex',.008+random()*.019);
-    if (hubs.some((a) => a.p.distanceToSquared(node.p)<.037)) continue;
-    if (node.phase>.76) node.tint = colors[4];
-    // Keep ambient particles small. Only real notes get luminous markers.
-    point(node, 3+random()*2);
-    hubs.push(node);
-  }
-  const nodes = [...hubs];
-  for (let i=0; i<595; i++) {
-    const node = sample('Cortex',.01+random()*.037);
-    nodes.push(node);
-    point(node, 2+random()*2);
-  }
-  for (let i=0; i<14800; i++) {
-    const part = i<11800 ? 'Cortex' : i<13800 ? 'Cerebellum' : 'Stem';
-    const node = sample(part,random()**3*.044);
-    if (node.p.y>-1.01) point(node,1.4+random()**3*3.8);
-  }
-
-  // Only the anatomical brainstem uses decorative fibers. All connections
-  // across the cortex are drawn by MemoryLinks from the current vault.
-  for (let i=0; i<76; i++) {
-    const angle = random()*Math.PI*2;
-    const hue = colors[i%6];
-    const phase = random();
-    for (let k=0;k<=26;k++) {
-      const t = k/26, r = .048+(1-t)**1.9*(.28+random()*.014);
-      const normal = new THREE.Vector3(Math.cos(angle+.85*t),0,Math.sin(angle+.85*t));
-      const p = new THREE.Vector3(.065+.248*t*t*(3-2*t),-.147-.848*t,0).addScaledVector(normal,r);
-      for (let j=0; j<(k===0 || k===26 ? 1 : 2); j++) {
-        p.toArray(links,links.length);
-        normal.toArray(directions,directions.length);
-        hue.toArray(shades,shades.length);
-        strands.push(t,phase,.085*(1-t**4));
+export function makeSculpture() {
+  const threads: Thread[] = [];
+  // Seeded so the finer filaments stay in place as the camera turns.
+  let seed = 3357;
+  const noise = () => ((seed = seed * 16807 % 2147483647) / 2147483647 - .5);
+  const add: AddThread = (region, color, weight, path) => {
+    const points = new CatmullRomCurve3(path).getPoints((path.length - 1) * 7);
+    for (const p of points) {
+      if (region === 'brain') {
+        p.x = 318 + (p.x - 350) * .565;
+        p.y = 29 + p.y * .615;
+        p.z *= .59;
       }
+      p.x -= 350;
+      p.y -= 455;
     }
+    const fibers = weave(points, region, noise);
+    if (region === 'nerve') fibers.push(...peripheralFibers(points));
+    threads.push({ region, color, weight, points, fibers });
+  };
+  function depth(x: number, y: number, lower: boolean) {
+    const r = lower ? ((x - 493) / 117) ** 2 + ((y - 424) / 68) ** 2
+      : ((x - 350) / 325) ** 2 + ((y - 225) / 196) ** 2;
+    return 26 + (lower ? 118 : 192) * Math.sqrt(Math.max(0, 1 - r));
   }
-
-  const additive = {
-    transparent: true, depthWrite: false, depthTest: false, premultipliedAlpha: true,
-    blending: THREE.AdditiveBlending, uniforms,
-  };
-  const stars = new THREE.BufferGeometry();
-  stars.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
-  stars.setAttribute('direction',new THREE.Float32BufferAttribute(normals,3));
-  stars.setAttribute('tint',new THREE.Float32BufferAttribute(tints,3));
-  stars.setAttribute('spark',new THREE.Float32BufferAttribute(sizes,2));
-  const fibers = new THREE.BufferGeometry();
-  fibers.setAttribute('position',new THREE.Float32BufferAttribute(links,3));
-  fibers.setAttribute('direction',new THREE.Float32BufferAttribute(directions,3));
-  fibers.setAttribute('tint',new THREE.Float32BufferAttribute(shades,3));
-  fibers.setAttribute('strand',new THREE.Float32BufferAttribute(strands,3));
-  return {
-    junctions: nodes.map(({ p }) => p),
-    fibers: new THREE.LineSegments(fibers, new THREE.ShaderMaterial({
-      ...additive, vertexShader: fiberVertex, fragmentShader: fiberFragment,
-    })),
-    stars: new THREE.Points(stars, new THREE.ShaderMaterial({
-      ...additive, vertexShader: sparkVertex, fragmentShader: sparkFragment,
-    })),
-  };
+  for (const side of [1, -1]) {
+    folds.forEach(([color, profile], i) => {
+      const path = profile.map(([x, y]) => new Vector3(x, y, side * depth(x, y, false)));
+      add('brain', i === 2 || i === 19 ? 3 : color, i < 7 ? 1.24 : .9, path);
+    });
+    for (const [i, profile] of cerebellum.entries()) {
+      add('brain', i === 3 ? 5 : 4, .95, profile.map(([x, y]) => new Vector3(x, y, side * depth(x, y, true))));
+    }
+    // The short transverse fibers feed a denser, green central bundle.
+    add('brain', 6, .9, [[238,316],[285,292],[333,297],[409,266]].map(
+      ([x, y]) => new Vector3(x,y,side * depth(x,y,false))));
+    add('brain', 4, .8, [[118,353],[152,390],[196,402],[240,382],[289,368]].map(
+      ([x, y]) => new Vector3(x,y,side * depth(x,y,false))));
+  }
+  // Rounded sections maintain a readable silhouette viewed end-on.
+  for (const [x, y, color] of [[70,140,0],[157,87,0],[247,58,0],[331,43,1],[411,37,1],[494,67,2],[585,110,3],[637,190,3]]) {
+    const z = depth(x, y + 100, false);
+    const ridge = Array.from({ length: 13 }, (_, i) => {
+      const a = (i - 6) * Math.PI / 12;
+      return new Vector3(x + 8 * Math.cos(3 * a), y + 106 * (1 - Math.cos(a)) + 14 * Math.exp(-a*a*12), z * Math.sin(a));
+    });
+    add('brain', color, .64, ridge);
+  }
+  addRoots(add);
+  return threads;
 }
 
-export function makeSculpture(meshes: BrainMeshes, uniforms: Signals) {
-  const group = new THREE.Group();
-  for (const [part, geometry] of Object.entries(meshes)) {
-    geometry.computeVertexNormals();
-    group.add(new THREE.Mesh(geometry,new THREE.ShaderMaterial({
-      defines: { [part]: 1 }, uniforms,
-      vertexShader: surfaceVertex, fragmentShader: surfaceFragment,
-    })));
-  }
-  const { junctions, fibers, stars } = anatomy(meshes,uniforms);
-  group.add(fibers, stars);
-  return { group, junctions };
+// Each fiber is a continuous path in model space. Vary its phase and depth
+// once at construction so adjacent strands fan out, cross and rejoin.
+function weave(points: Vector3[], region: Region, noise: () => number) {
+  const cord = region === 'spine';
+  const nerve = region === 'nerve';
+  const count = nerve ? 9 : cord ? 10 : 12;
+  const last = points.length - 1;
+  const steps = Math.ceil(last / 2);
+  return Array.from({ length: count }, (_, j) => {
+    const offset = j * 2.399963 + (cord ? 0 : noise());
+    const twist = ((nerve ? 0.14 : 0.26) + noise() * 0.2) * (j % 2 ? -1 : 1);
+    const radius = (0.27 + 0.73 * j / count) * (nerve ? 30 : cord ? 14 : 27);
+    return Array.from({ length: steps + 1 }, (_, k) => {
+      const t = k / steps;
+      const index = Math.round(t * last);
+      const p = points[index];
+      // Use height for the cord so adjacent color segments meet exactly.
+      const phase = cord ? p.y * (0.026 + j * 0.004) : index * twist;
+      const a = phase + offset;
+      const spread = cord ? Math.min(1, (455 - p.y) / 104)
+        : nerve ? Math.sqrt(t) : 0.45 + 0.55 * Math.sin(t * Math.PI);
+      const r = radius * spread * (1 + 0.23 * Math.sin(phase * 2.2 + offset));
+      return new Vector3(
+        p.x + r * (Math.cos(a) + 0.26 * Math.sin(2.4 * a)),
+        p.y + (cord ? Math.max(0, p.y - 386) * 0.13 * Math.cos(offset)
+          : r * (Math.sin(0.79 * phase + offset) + 0.18 * Math.sin(a * 2.9))),
+        p.z + r * Math.sin(a),
+      );
+    });
+  });
 }

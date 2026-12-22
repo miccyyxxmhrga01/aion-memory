@@ -21,7 +21,8 @@ def packet(method: str, path: str, data: dict | None = None) -> bytes:
 
 
 def run(python: Path, vault: Path, *frames: bytes) -> list[dict]:
-    env = dict(os.environ, OBSIDIAN_VAULT_PATH=str(vault), AION_DESKTOP_STARTER="")
+    env = dict(os.environ, OBSIDIAN_VAULT_PATH=str(vault), AION_DESKTOP_STARTER="",
+               LOCALAPPDATA=str(vault.parent / "Local"), AION_HISTORY="0")
     result = subprocess.run(
         [str(python), "-B", "-u", "-m", "aion_memory.desktop"],
         cwd=vault, env=env, input=b"".join(frames), capture_output=True, timeout=60, check=False,
@@ -40,7 +41,8 @@ def run(python: Path, vault: Path, *frames: bytes) -> list[dict]:
 async def verify_capture(python: Path, vault: Path, related: str) -> None:
     params = StdioServerParameters(
         command=str(python), args=["-B", "-m", "aion_memory"],
-        env={"OBSIDIAN_VAULT_PATH": str(vault), "AION_ASSISTANT": "Claude"},
+        env={"OBSIDIAN_VAULT_PATH": str(vault), "AION_ASSISTANT": "Claude",
+             "LOCALAPPDATA": str(vault.parent / "Local"), "AION_HISTORY": "0"},
     )
     async with Client(params, read_timeout_seconds=30) as client:
         async def send(fact: str) -> dict:
@@ -99,6 +101,7 @@ def verify(home: Path) -> None:
             packet("GET", "/api/mcp-configs"),
         )
         assert Path(status["vault_path"]) == vault and status["counts"]["total"] == 0
+        assert status["desktop"] and not status["history_enabled"]
         assert Path(config["configs"]["Codex"]["mcpServers"]["aion-memory"]["command"]) == python
         graph, note = run(
             python, vault, packet("GET", "/api/memories?include_nodes=1"),
@@ -108,7 +111,32 @@ def verify(home: Path) -> None:
         assert next(n for n in graph["nodes"] if n["path"] == saved["path"])["links"] == [anchor["path"]]
         assert second["content"] in note["content"]
         assert (vault / saved["path"]).is_file()
+        answer, related, overview, preview = run(
+            python, vault,
+            packet("POST", "/api/knowledge/ask", {"query": "fixture"}),
+            packet("POST", "/api/knowledge/related", {"path": anchor["path"]}),
+            packet("POST", "/api/knowledge/insights", {"assistant": "Codex"}),
+            packet("POST", "/api/desktop/import/preview", {
+                "name": "review.md", "content": base64.b64encode(b"Preview only").decode(),
+            }),
+        )
+        assert answer["sources"][0]["path"] == anchor["path"]
+        assert related["backlinks"] == [saved["path"]]
+        assert overview["total"] == 2
+        assert preview["entries"][0]["text"] == "Preview only"
+        print(f"Desktop discovery ({answer['mode']}), backlinks, counts and preview passed.")
         asyncio.run(verify_capture(python, vault, anchor["path"]))
+        settings = "/api/desktop/history/settings"
+        run(python, vault, packet("POST", settings, {"enabled": True}))
+        restarted, edited, listing, disabled = run(
+            python, vault, packet("GET", "/api/status"),
+            packet("POST", "/api/memories", dict(first, content="Revised fixture")),
+            packet("POST", "/api/desktop/history", {"action": "list", "path": anchor["path"]}),
+            packet("POST", settings, {"enabled": False}),
+        )
+        assert restarted["history_enabled"] and edited["path"] == anchor["path"]
+        assert len(listing["versions"]) == 1 and not disabled["enabled"]
+        print("Desktop history opt-in, restart, version listing and disable passed.")
     print("Installed runtime passed create, link, exit, restart, read and MCP path checks.")
 
 

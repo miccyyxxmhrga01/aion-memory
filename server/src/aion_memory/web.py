@@ -5,18 +5,19 @@ from __future__ import annotations
 import argparse
 import json
 import os
-import re
 import sys
 import tempfile
 import threading
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Literal
+from uuid import uuid4
 
 import uvicorn
 from filelock import FileLock, Timeout
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from starlette.applications import Starlette
+from starlette.concurrency import run_in_threadpool
 from starlette.middleware import Middleware
 from starlette.middleware.cors import CORSMiddleware
 from starlette.requests import Request
@@ -24,10 +25,10 @@ from starlette.responses import FileResponse, JSONResponse, Response
 from starlette.routing import Mount, Route
 from starlette.staticfiles import StaticFiles
 
-from . import automatic, team_store
+from . import automatic, history, knowledge, live, team_store
 from .graph import memory_nodes
 from .notes import HEADER, Importance, Kind, MemoryFormatError, Note, tag_name
-from .shared import ASSISTANTS, OVERVIEWS, PREFIX, SharedVault, _split
+from .shared import ASSISTANTS, OVERVIEWS, WRITERS, SharedVault, _split, note_details
 from .store import Vault, _validate_entry
 
 Mode = Literal["shared", "standalone"]
@@ -38,9 +39,6 @@ DEFAULT_PLUGIN_DATA = DEFAULT_STANDALONE / ".obsidian" / "plugins" / "aion-share
 DEFAULT_ARTWORK = DEFAULT_STANDALONE / "00_System" / "Aion cortex.png"
 DEFAULT_DIST_DIR = REPO_ROOT / "web" / "dist"
 
-PREFIX_ASSISTANT = re.compile(
-    rf"^\d{{4}}-\d\d-\d\d(?: \d{{6}})? - ({'|'.join(ASSISTANTS)}) - "
-)
 STATUS_OVERVIEW_ORDER = (
     "Memory Index.md",
     "About Me.md",
@@ -72,7 +70,7 @@ class SwitchVaultRequest(BaseModel):
     mode: Mode
 
 
-class AutoMemoryRequest(BaseModel):
+class EnabledRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     enabled: bool
 
@@ -255,38 +253,6 @@ def _format_mtime(mtime_ns: int) -> str:
     return datetime.fromtimestamp(mtime_ns / 1_000_000_000).isoformat(timespec="seconds")
 
 
-def _note_extra(note: Note, mode: Mode) -> tuple[str, str | None, str | None, str | None]:
-    try:
-        normalized_md = note.markdown.replace("\r\n", "\n").replace("\r", "\n")
-        fields, _ = _split(normalized_md)
-    except MemoryFormatError:
-        fields = {}
-    raw_assistant = fields.get("assistant")
-    assistant = (
-        raw_assistant.strip()
-        if isinstance(raw_assistant, str) and raw_assistant.strip()
-        else None
-    )
-    if assistant is None and mode == "shared":
-        match = PREFIX_ASSISTANT.match(note.title)
-        if match:
-            assistant = match.group(1)
-    raw_updated_by = fields.get("updated_by")
-    updated_by = (
-        raw_updated_by.strip()
-        if isinstance(raw_updated_by, str) and raw_updated_by.strip()
-        else None
-    )
-    raw_project = fields.get("project")
-    project = (
-        raw_project.strip()
-        if isinstance(raw_project, str) and raw_project.strip()
-        else None
-    )
-    display_title = PREFIX.sub("", note.title) if mode == "shared" else note.title
-    return display_title, assistant, updated_by, project
-
-
 def _snippet(content: str) -> str:
     line = " ".join(content.split())
     if not line:
@@ -309,7 +275,7 @@ def _existing_overviews(vault: Vault, order: tuple[str, ...]) -> list[str]:
 
 
 def _note_payload(note: Note, mode: Mode, vault: Vault) -> dict[str, Any]:
-    display_title, assistant, updated_by, project = _note_extra(note, mode)
+    display_title, assistant, updated_by, project = note_details(note, mode)
     return {
         "path": note.path,
         "title": note.title,
@@ -327,8 +293,10 @@ def _note_payload(note: Note, mode: Mode, vault: Vault) -> dict[str, Any]:
 def _status_payload(state: VaultState, *, desktop: bool = False) -> dict[str, Any]:
     mode, vault = state.current()
     total = core = entity = episodic = high_priority = active_projects = 0
+    has_imports = False
     for note, _ in vault._scan():
         total += 1
+        has_imports |= "reviewed-import" in note.metadata.tags
         if note.metadata.type == "core":
             core += 1
             if note.metadata.importance == "high":
@@ -344,8 +312,10 @@ def _status_payload(state: VaultState, *, desktop: bool = False) -> dict[str, An
         "vault_path": str(vault.root),
         "available_modes": state.available_modes(),
         "auto_memory": isinstance(vault, SharedVault) and automatic.enabled(vault),
+        "desktop": desktop,
+        **({"history_enabled": history.enabled(vault)} if desktop else {}),
         "desktop_capture": desktop and isinstance(vault, SharedVault),
-        "assistants": list(ASSISTANTS),
+        "assistants": list(WRITERS if has_imports else ASSISTANTS),
         "counts": {
             "total": total,
             "core": core,
@@ -380,11 +350,18 @@ def _error_response(exc: Exception) -> JSONResponse:
     return JSONResponse({"detail": "Internal server error."}, status_code=500)
 
 
-async def _parse_json(request: Request) -> Any:
-    raw = await request.body()
+async def _parse_json(request: Request, maximum: int | None = None) -> dict[str, Any]:
+    raw = bytearray()
+    async for chunk in request.stream():
+        if maximum is not None and len(raw) + len(chunk) > maximum:
+            raise MemoryFormatError("Request is too large.")
+        raw.extend(chunk)
     if not raw.strip():
         raise MemoryFormatError("Request body must be a JSON object.")
-    data = json.loads(raw)
+    try:
+        data = json.loads(raw)
+    except (ValueError, UnicodeError, RecursionError) as exc:
+        raise MemoryFormatError("Invalid JSON request body.") from exc
     if not isinstance(data, dict):
         raise MemoryFormatError("Request body must be a JSON object.")
     return data
@@ -492,7 +469,7 @@ def _compile_context_pack(state: VaultState) -> dict[str, Any]:
     def _format_notes(notes: list[tuple[Note, int]]) -> str:
         rendered: list[str] = []
         for note, _ in notes:
-            display_title, assistant, _, project = _note_extra(note, mode)
+            display_title, assistant, _, project = note_details(note, mode)
             meta_parts = [f"path: `{note.path}`", f"importance: {note.metadata.importance}"]
             if note.metadata.tags:
                 meta_parts.append("tags: " + ", ".join(f"#{t}" for t in note.metadata.tags))
@@ -590,6 +567,9 @@ def create_app(
         standalone_path=standalone_path,
         plugin_data_path=plugin_data_path,
     )
+    # A previous confirmation must not survive switching away and back.
+    history_session = uuid4().hex
+    receiver = live.Receiver()
 
     async def get_status(request: Request) -> Response:
         try:
@@ -598,16 +578,20 @@ def create_app(
             return _error_response(exc)
 
     async def switch_vault(request: Request) -> Response:
+        nonlocal history_session
         try:
             body = SwitchVaultRequest.model_validate(await _parse_json(request))
-            state.switch(body.mode)
+            with receiver.lock:
+                state.switch(body.mode)
+                receiver.stop()
+                history_session = uuid4().hex
             return JSONResponse(_status_payload(state, desktop=desktop))
         except Exception as exc:
             return _error_response(exc)
 
     async def set_auto_memory(request: Request) -> Response:
         try:
-            body = AutoMemoryRequest.model_validate(await _parse_json(request))
+            body = EnabledRequest.model_validate(await _parse_json(request))
             _, vault = state.current()
             if not isinstance(vault, SharedVault):
                 raise MemoryFormatError("Smart Auto-Memory requires a shared vault.")
@@ -629,6 +613,105 @@ def create_app(
                 raise MemoryFormatError("Desktop facts cannot edit notes or supply links.")
             writer = SharedVault(vault.root, item.aion)
             return JSONResponse(automatic.capture(writer, item).model_dump())
+        except Exception as exc:
+            return _error_response(exc)
+
+    async def discover(request: Request) -> Response:
+        local = str(request.base_url).rstrip("/")
+        if not desktop and (
+            request.url.hostname not in ("127.0.0.1", "localhost", "::1")
+            or not request.client or request.client.host not in ("127.0.0.1", "::1")
+            or request.headers.get("origin", local) not in {*ALLOWED_ORIGINS, local}
+        ):
+            return JSONResponse({"detail": "Local Aion access required."}, status_code=403)
+        try:
+            _, vault = state.current()
+            body = await _parse_json(request, 8192)
+            action = request.path_params["action"]
+            if action == "ask":
+                result = await run_in_threadpool(
+                    knowledge.ask, vault, knowledge.Question.model_validate(body)
+                )
+            elif action == "related":
+                result = await run_in_threadpool(
+                    knowledge.related, vault, knowledge.Related.model_validate(body)
+                )
+            elif action == "insights":
+                result = await run_in_threadpool(
+                    knowledge.insights, vault, knowledge.Scope.model_validate(body)
+                )
+            else:
+                return JSONResponse({"detail": "Not found."}, status_code=404)
+            if state.current()[1] is not vault:
+                return JSONResponse({"detail": "Vault changed. Retry."}, status_code=409)
+            return JSONResponse(result, headers={"Cache-Control": "no-store"})
+        except Exception as exc:
+            return _error_response(exc)
+
+    async def workspace(request: Request) -> Response:
+        # Desktop requests arrive exclusively over the worker pipe. Local web
+        # requests require a custom header, a loopback Host and a trusted origin.
+        local = str(request.base_url).rstrip("/")
+        if not desktop and (
+            request.url.hostname not in ("127.0.0.1", "localhost", "::1")
+            or not request.client or request.client.host not in ("127.0.0.1", "::1")
+            or request.headers.get("origin", local) not in {*ALLOWED_ORIGINS, local}
+            or request.headers.get("x-aion-local") != "1"
+        ):
+            return JSONResponse({"detail": "Open Aion locally."}, status_code=403)
+        from . import explore, organize, sources
+
+        try:
+            _, vault = state.current()
+            action = request.path_params["action"]
+            area = request.url.path.split("/")[2]
+            limits = {"sources": 32 * 1024 * 1024, "explore": 4 * 1024 * 1024}
+            body = await _parse_json(request, limits.get(area, 65536))
+            if area == "live":
+                if action not in {"start", "stop", "status"}:
+                    raise MemoryFormatError("Unknown recording action.")
+                with receiver.lock:
+                    if state.current()[1] is not vault:
+                        raise MemoryFormatError("Vault changed. Try again.")
+                    result: object = receiver.control(vault, action)
+            else:
+                handler = {"explore": explore.dashboard, "organize": organize.handle,
+                           "sources": sources.handle}[area]
+                result = await run_in_threadpool(handler, vault, action, body)
+            if state.current()[1] is not vault:
+                return JSONResponse({"detail": "Vault changed. Retry."}, status_code=409)
+            return JSONResponse(result, headers={"Cache-Control": "no-store"})
+        except Exception as exc:
+            return _error_response(exc)
+
+    async def private_data(request: Request) -> Response:
+        # Only the installed app's single-request pipe mounts these routes.
+        from . import imports
+
+        nonlocal history_session
+
+        try:
+            _, vault = state.current()
+            operation = request.url.path.rsplit("/", 1)[-1]
+            body = await _parse_json(request, 6 * 1024 * 1024 if operation == "preview" else 8192)
+            if state.current()[1] is not vault:
+                return JSONResponse({"detail": "Vault changed. Retry."}, status_code=409)
+            if operation == "history":
+                result = history.handle(vault, body, session=history_session)
+            elif operation == "settings":
+                setting = EnabledRequest.model_validate(body)
+                history.set_enabled(vault, setting.enabled)
+                history_session = uuid4().hex
+                result = {"enabled": setting.enabled}
+            elif operation == "preview":
+                result = imports.preview(body)
+            elif isinstance(vault, SharedVault):
+                result = imports.promote(vault, body)
+            else:
+                raise MemoryFormatError("Select the shared vault to promote a fact.")
+            return JSONResponse(result, headers={"Cache-Control": "no-store"})
+        except ValidationError:
+            return JSONResponse({"detail": "Invalid private request."}, status_code=400)
         except Exception as exc:
             return _error_response(exc)
 
@@ -665,7 +748,7 @@ def create_app(
                     if entry is None:
                         continue
                     note, mtime_ns = entry
-                    display_title, assistant, updated_by, project = _note_extra(note, mode)
+                    display_title, assistant, updated_by, project = note_details(note, mode)
                     if assistant_filter is not None and (
                         assistant is None or assistant.casefold() != assistant_filter
                     ):
@@ -692,7 +775,7 @@ def create_app(
                 for note, mtime_ns in vault._scan(kind):
                     if wanted_tag is not None and wanted_tag not in note.metadata.tags:
                         continue
-                    display_title, assistant, updated_by, project = _note_extra(note, mode)
+                    display_title, assistant, updated_by, project = note_details(note, mode)
                     if assistant_filter is not None and (
                         assistant is None or assistant.casefold() != assistant_filter
                     ):
@@ -752,9 +835,9 @@ def create_app(
             body = SaveMemoryRequest.model_validate(await _parse_json(request))
             mode, vault = state.current()
             assistant = (body.assistant or "Antigravity").strip() or "Antigravity"
-            if assistant not in ASSISTANTS:
+            if assistant not in WRITERS:
                 raise MemoryFormatError(
-                    f"assistant must be one of: {', '.join(ASSISTANTS)}."
+                    f"assistant must be one of: {', '.join(WRITERS)}."
                 )
             if isinstance(vault, SharedVault):
                 writer = SharedVault(vault.root, assistant)
@@ -902,6 +985,11 @@ def create_app(
         return JSONResponse({"detail": "Not found."}, status_code=404)
 
     routes: list[Route | Mount] = [
+        Route("/api/explore/{action}", workspace, methods=["POST"]),
+        Route("/api/sources/{action}", workspace, methods=["POST"]),
+        Route("/api/organize/{action}", workspace, methods=["POST"]),
+        Route("/api/live/{action}", workspace, methods=["POST"]),
+        Route("/api/knowledge/{action}", discover, methods=["POST"]),
         Route("/api/team", projects, methods=["GET","POST"]),
         Route("/api/status", get_status, methods=["GET"]),
         Route("/api/vault/switch", switch_vault, methods=["POST"]),
@@ -920,6 +1008,10 @@ def create_app(
     # on the HTTP server used by browsers.
     if desktop:
         routes.append(Route("/api/desktop/capture", capture_desktop_fact, methods=["POST"]))
+        routes.append(Route("/api/desktop/history", private_data, methods=["POST"]))
+        routes.append(Route("/api/desktop/history/settings", private_data, methods=["POST"]))
+        routes.append(Route("/api/desktop/import/preview", private_data, methods=["POST"]))
+        routes.append(Route("/api/desktop/import/promote", private_data, methods=["POST"]))
 
     assets_dir = dist_dir / "assets"
     if assets_dir.is_dir():

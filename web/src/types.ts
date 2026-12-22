@@ -4,7 +4,7 @@ export type MemoryKind = 'core' | 'entity' | 'episodic';
 
 export type Importance = 'high' | 'medium' | 'low';
 
-export type AppView = 'home' | 'memories' | 'profile' | 'projects' | 'connect';
+export type AppView = 'home' | 'memories' | 'profile' | 'projects' | 'connect' | 'explore' | 'organize' | 'sources';
 
 export interface VaultCounts {
   total: number;
@@ -20,10 +20,18 @@ export interface VaultStatus {
   vault_path: string;
   available_modes: VaultMode[];
   auto_memory: boolean;
+  desktop: boolean;
+  history_enabled?: boolean;
   desktop_capture?: boolean;
   assistants: string[];
   counts: VaultCounts;
   overviews: string[];
+}
+
+export interface VersionList {
+  enabled: boolean;
+  expected?: string;
+  versions: { revision: string; saved_at: string; bytes: number }[];
 }
 
 export interface MemoryMetadata {

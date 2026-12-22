@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Aion Live</title>
+<style>
+body{width:275px;padding:16px;margin:0;background:#0b1120;color:#eaf6ff;font:14px/1.55 system-ui}
+h1{margin:0;font-size:19px}p{color:#c0ccdf}input,button{width:100%;box-sizing:border-box;padding:10px;border-radius:8px;border:1px solid #34455c;color:inherit;background:#111d30;font:inherit}
+button{margin-top:12px;background:#83e9ef;color:#071720;font-weight:600;cursor:pointer}
+button:disabled{opacity:.5}#state{margin-bottom:0;color:#a0eee5}
+</style></head><body>
+<h1>Aion Live</h1>
+<p>Save new messages in this tab to the local Sources archive. Turn recording off here before switching conversations.</p>
+<form>
+<label>Pairing code from Aion → Sources
+<input type="password" autocomplete="off" spellcheck="false" required></label>
+<button>Start recording this tab</button>
+</form>
+<button hidden id="stop">Stop recording</button>
+<p id="state" role="status"></p>
+<script src="popup.js"></script>
+</body></html>

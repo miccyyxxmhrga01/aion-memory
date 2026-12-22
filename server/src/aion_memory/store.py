@@ -132,6 +132,14 @@ class Vault:
             raise MemoryFormatError(f"Memory must be UTF-8: {path}") from exc
         return decode(path, text, kind)
 
+    def write_lock(self) -> FileLock:
+        lock = self.root / ".aion.lock"
+        try:
+            _validate_entry(lock)
+        except FileNotFoundError:
+            pass
+        return FileLock(str(lock), timeout=10)
+
     def save_memory(
         self,
         title: str,
@@ -143,12 +151,7 @@ class Vault:
     ) -> Summary:
         folder = self._folder(type)
         filename = stem_for(title) + ".md"
-        lock = self.root / ".aion.lock"
-        try:
-            _validate_entry(lock)
-        except FileNotFoundError:
-            pass
-        with FileLock(str(lock), timeout=10):
+        with self.write_lock():
             matches = [p.name for p in folder.iterdir() if p.name.casefold() == filename.casefold()]
             if len(matches) > 1:
                 raise MemoryFormatError(
@@ -162,7 +165,8 @@ class Vault:
                 id=previous.metadata.id if previous else str(uuid4()),
                 type=type,
                 created=previous.metadata.created if previous else today,
-                updated=today,
+                # Distinct date objects avoid a YAML alias and a spurious first revision.
+                updated=today.replace(),
                 importance=importance,
                 tags=tags,
             )
@@ -172,6 +176,8 @@ class Vault:
             return Summary(path=relative, title=target.stem, metadata=meta)
 
     def _replace(self, relative: str, text: str, previous: Note | None) -> None:
+        from . import history
+
         target, _ = self._path(relative, allow_new=True)
         fd, name = tempfile.mkstemp(dir=target.parent, prefix=".aion-", suffix=".tmp")
         temp = Path(name)
@@ -180,6 +186,9 @@ class Vault:
                 output.write(text)
                 output.flush()
                 os.fsync(output.fileno())
+            if history.enabled(self):
+                # Keep the existing concurrent edit check immediately before replacement.
+                history.before_replace(self, previous, temp.stat().st_size)
             self._path(relative, allow_new=True)
             if previous:
                 if self.read_memory(relative).markdown != previous.markdown:

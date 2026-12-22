@@ -180,7 +180,7 @@
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  background: #030711;
+  background: #000;
 }
 
 .app-shell[data-view='home'] .app-main {
@@ -204,48 +204,15 @@
   container-type: size;
   overflow: clip;
   isolation: isolate;
-  background:
-    radial-gradient(ellipse 38% 64% at 25% 59%, #07477954, transparent),
-    radial-gradient(ellipse 42% 60% at 78% 42%, #46238154, transparent),
-    radial-gradient(ellipse 50% 80% at 50% 52%, #071b39, transparent);
+  background: #000;
 }
 
 .neural-field {
   position: absolute;
   inset: 0;
-  overflow: hidden;
   width: 100%;
   height: 100%;
   pointer-events: none;
-  opacity: .82;
-  mask-image:
-    radial-gradient(circle at center, transparent 0 21cqmin, #0003 38cqmin, black 56cqmin),
-    linear-gradient(transparent, black 13% 85%, transparent);
-  mask-composite: intersect;
-}
-.neural-field canvas { position: absolute; }
-.galaxy-light { inset: 0; width: 100%; height: 100%; }
-.galaxy-stars {
-  /* The diagonal covers all four corners through the entire orbit. */
-  width: 142cqmax;
-  width: hypot(100cqw, 100cqh);
-  height: 142cqmax;
-  height: hypot(100cqw, 100cqh);
-  top: 50%;
-  left: 50%;
-  translate: -50% -50%;
-}
-@media (prefers-reduced-motion: no-preference) {
-  .galaxy-stars { animation: galaxy-orbit 360s linear infinite; }
-  .galaxy-light { animation: galaxy-drift 32s ease-in-out infinite alternate; }
-  .neural-field[data-paused="true"] canvas { animation-play-state: paused; }
-}
-@keyframes galaxy-orbit {
-  to { transform: rotate(1turn); }
-}
-@keyframes galaxy-drift {
-  from { transform: scale(1.14) rotate(-3deg); opacity: .82; }
-  to { transform: scale(1.23) rotate(3deg); opacity: 1; }
 }
 .cortex-map:has([data-zoomed="true"]) .neural-field { opacity: .25; }
 
@@ -258,7 +225,6 @@
 }
 .map-viewport[data-zoomed="true"] { cursor: grab; }
 .map-viewport[data-zoomed="true"]:active { cursor: grabbing; }
-.map-viewport[data-zoomed="true"] .orbit-hud { opacity: .25; }
 
 .map-controls {
   position: absolute;
@@ -295,7 +261,6 @@
   aspect-ratio: 1;
   isolation: isolate;
   border-radius: 50%;
-  background: radial-gradient(circle at center, #060c23ab 15%, #0614346b 55%, #1e89ff0f 64%, transparent 71%);
 }
 
 .cortex-interaction {
@@ -305,7 +270,7 @@
   border-radius: 50%;
   touch-action: none;
 }
-.cortex-canvas, .cortex-portrait, .orbit-hud, .network-loading {
+.cortex-canvas, .cortex-portrait, .network-loading {
   position: absolute;
   inset: 0;
   display: block;
@@ -328,7 +293,11 @@
   cursor: grab;
   pointer-events: auto;
   touch-action: none;
-  border-radius: 50%;
+  top: 50%;
+  left: 50%;
+  translate: -50% -50%;
+  width: clamp(100%, 100cqw, 165%);
+  height: clamp(100%, 100cqh, 172%);
 }
 .cortex-canvas:active { cursor: grabbing; }
 
@@ -338,14 +307,16 @@
   container-type: size;
   pointer-events: none;
   user-select: none;
-  --point-size: max(4px, calc(clamp(8px, 1.92cqmin, 13px) * var(--detail)));
-  --target: max(16px, calc(clamp(26px, 5cqmin, 38px) * var(--detail)));
+  --point-size: max(3.5px, calc(clamp(5px, 1.05cqmin, 7px) * var(--detail)));
+  --target: max(clamp(18px, 5.8cqmin, 21px), calc(clamp(28px, 5cqmin, 36px) * var(--detail)));
 }
 .memory-links {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
+  /* Portrait layouts project some points above the square interaction layer. */
+  overflow: visible;
   pointer-events: none;
   stroke-linecap: round;
 }
@@ -353,18 +324,18 @@
   opacity: calc(.86 * var(--detail));
   transition: opacity 160ms ease;
 }
-.link-line { stroke-width: calc(2.6 * var(--inverse)); }
-.link-glow { stroke-width: calc(8 * var(--inverse)); opacity: .24; }
+.link-line { stroke-width: calc(.76 * var(--inverse)); }
+.link-glow { stroke-width: calc(2.4 * var(--inverse)); opacity: .1; }
 .link-pulse { display: none; }
 .memory-layer[data-exploring] .memory-link:not([data-active]) { opacity: .13; }
 .memory-link[data-active] { opacity: 1; }
-.memory-link[data-active] .link-glow { stroke: #5ceaff; stroke-width: calc(12 * var(--inverse)); opacity: .39; }
-.memory-link[data-active] .link-line { stroke: #87eaff; stroke-width: calc(3.8 * var(--inverse)); }
+.memory-link[data-active] .link-glow { stroke: #5ceaff; stroke-width: calc(4.5 * var(--inverse)); opacity: .24; }
+.memory-link[data-active] .link-line { stroke: #87eaff; stroke-width: calc(1.45 * var(--inverse)); }
 @media (prefers-reduced-motion: no-preference) {
   .memory-layer[data-paused="false"] .memory-link[data-active] .link-pulse {
     display: inline;
     stroke: white;
-    stroke-width: calc(10 * var(--inverse));
+    stroke-width: calc(4 * var(--inverse));
     stroke-dasharray: 6 94;
     filter: drop-shadow(0 0 4px #e4ffff) drop-shadow(0 0 8px #32d6ff);
     animation: link-travel 1.25s linear infinite;
@@ -396,9 +367,6 @@
   color: var(--light);
   pointer-events: auto;
   transition: opacity 160ms ease;
-  background:
-    linear-gradient(transparent, #ffffff99, transparent) center / 1px 100% no-repeat,
-    linear-gradient(90deg, transparent, #ffffff99, transparent) center / 100% 1px no-repeat;
   -webkit-tap-highlight-color: transparent;
 }
 .memory-node::before, .memory-node::after {
@@ -411,21 +379,17 @@
 .memory-node::before {
   width: var(--point-size);
   aspect-ratio: 1;
-  background: radial-gradient(circle, white 28%, #ffffffdb 38%, currentColor 65%);
-  border: 1px solid #ffffffed;
-  box-shadow: 0 0 calc(4px * var(--detail)) white,
-    0 0 calc(9px * var(--detail)) calc(2px * var(--detail)) currentColor,
-    0 0 calc(22px * var(--detail)) calc(5px * var(--detail)) currentColor;
+  background: radial-gradient(circle, white 18%, #ffffffdb 28%, currentColor 66%);
+  box-shadow: 0 0 3px currentColor, 0 0 calc(9px * var(--detail)) 1px currentColor;
 }
 .memory-node::after {
-  width: calc(var(--point-size) * 1.85);
+  width: calc(var(--point-size) * 1.65);
   aspect-ratio: 1;
   border: 1px solid currentColor;
-  box-shadow: inset 0 0 5px currentColor, 0 0 4px #00063685;
-  opacity: .75;
+  opacity: .4;
 }
 .memory-node[data-far]::before { transform: scale(.84); opacity: .9; }
-.memory-node[data-far]::after { opacity: .58; }
+.memory-node[data-far]::after { opacity: .32; }
 .memory-layer[data-exploring] .memory-node:not([data-linked], [data-preview]) { opacity: .44; }
 .memory-node[data-linked]::before { transform: scale(1.14); opacity: 1; }
 .memory-node[data-linked]::after { border-color: #b7faff; opacity: 1; }
@@ -476,44 +440,7 @@
   transform: translateY(0);
 }
 
-.orbit-hud {
-  overflow: visible;
-  color: #53c9ff;
-  opacity: .86;
-  transition: opacity 180ms ease;
-}
-
-.hud-wings { opacity: .66; }
-.hud-beacon { filter: drop-shadow(0 0 6px #68efff); }
-.hud-hot {
-  color: #ffac61;
-  stroke: currentColor;
-  fill: currentColor;
-  filter: drop-shadow(0 0 5px #fd771b);
-}
-path.hud-hot { fill: none; }
-.hud-tracker {
-  transform-origin: 0 0;
-  opacity: 0;
-  transition: transform 150ms var(--ease-out), opacity 160ms ease;
-}
-
-.cortex-art:active .hud-tracker { opacity: 1; }
-.cortex-art:active .orbit-hud, .cortex-art:focus-within .orbit-hud { opacity: 1; }
-/* The SVG viewBox runs from -500 to +500. Its rotation axis is the origin. */
-.hud-rings, .hud-sweep, .hud-wave { transform-origin: 0 0; }
-
-@media (hover: hover) and (pointer: fine) {
-  .cortex-art:hover .orbit-hud, .cortex-art:hover .hud-tracker { opacity: 1; }
-}
-
 @media (prefers-reduced-motion: no-preference) {
-  .hud-rings { animation: hud-orbit 68s linear infinite; }
-  .hud-sweep { animation: hud-orbit 36s linear infinite reverse; }
-  .hud-wave { animation: hud-echo 2.8s ease-in-out infinite alternate; }
-  [data-motion='paused'] :is(.hud-rings, .hud-sweep, .hud-wave) {
-    animation-play-state: paused;
-  }
   .brand-symbol, .bar-icon svg, .bar-new svg, .nav-tab::after {
     transition: transform 180ms var(--ease-out);
   }
@@ -525,32 +452,6 @@ path.hud-hot { fill: none; }
   .topbar [aria-label="Settings"]:hover svg { transform: rotate(32deg); }
   .bar-new:hover svg { transform: rotate(90deg); }
   .nav-tab[aria-current]:hover::after { transform: scaleX(.79); }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .hud-tracker { display: none; }
-}
-
-[data-motion='paused'] .hud-tracker { display: none; }
-
-@keyframes hud-orbit { to { transform: rotate(360deg); } }
-@keyframes hud-echo {
-  0% { opacity: .34; transform: scaleY(.51); }
-  54% { opacity: .86; transform: scaleY(1.05); }
-  72% { opacity: .51; transform: scaleY(.7); }
-  100% { opacity: .68; transform: scaleY(.89); }
-}
-@media (orientation: portrait) {
-  .cortex-map {
-    background:
-      radial-gradient(ellipse 66% 40% at 36% 24%, #07477954, transparent),
-      radial-gradient(ellipse 62% 42% at 64% 78%, #46238154, transparent),
-      radial-gradient(ellipse 85% 48% at 50% 50%, #071b39, transparent);
-  }
-}
-
-@media (max-width: 719px) {
-  .hud-wings { display: none; }
 }
 
 @media (max-width: 359px) {

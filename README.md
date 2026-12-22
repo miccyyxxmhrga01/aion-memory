@@ -25,19 +25,19 @@
 
 ---
 
-**Aion Memory** is a local-first Markdown memory hub for **Claude, ChatGPT, Codex, Antigravity, and Gemini**. It unites an interactive **3D WebGL neural brain & rotating spiral galaxy**, a native **Windows x64 desktop app**, a **local stdio MCP server** with **Smart Auto-Memory** and **Output Tracking**, **bidirectional Codex ↔ Antigravity delegation**, **autonomous multi-agent background projects**, and an optional **Obsidian vault + `aion-shared` plugin**. Every component reads and writes plain UTF-8 Markdown files directly — no separate database, no remote vector store, and no external sync lock-in.
+**Aion Memory** is a local-first Markdown memory hub for **Claude, ChatGPT, Codex, Antigravity, and Gemini**. It unites an interactive **3D brain, spinal cord and nerve threads**, a native **Windows x64 desktop app**, a **local stdio MCP server** with **Smart Auto-Memory** and **Output Tracking**, **bidirectional Codex ↔ Antigravity delegation**, **autonomous multi-agent background projects**, and an optional **Obsidian vault + `aion-shared` plugin**. Shared memories stay in UTF-8 Markdown. The optional [Sources archive](docs/sources.md) keeps imported text in a separate local SQLite database.
 
 <div align="center">
 
-| 3D Neural Galaxy | Multi-Agent Teams | Smart Auto-Memory | Windows App & Obsidian |
+| 3D Memory Map | Multi-Agent Teams | Smart Auto-Memory | Windows App & Obsidian |
 | :---: | :---: | :---: | :---: |
 | **Live Vault Map** | **Codex ↔ Antigravity** | **Cross-AI Continuity** | **100% Local-First** |
-| Adaptive node scaling · Map zoom · Directed link pulses · Rotating spiral star field | Background queue · Isolated Git worktrees · Sandboxed QuickJS tests · Single-file delegation | Confirmed facts & milestones · Output handoffs (`outputs` tag) · Gemini & ChatGPT desktop paste | WebView2 installer & portable ZIP · Auto-start queue runner · Plain UTF-8 Markdown · `aion-shared` plugin |
+| Adaptive node scaling · Map zoom · Directed link pulses · Floating nerve threads | Background queue · Isolated Git worktrees · Sandboxed QuickJS tests · Single-file delegation | Confirmed facts & milestones · Output handoffs (`outputs` tag) · Gemini & ChatGPT desktop paste | WebView2 installer & portable ZIP · Auto-start queue runner · Plain UTF-8 Markdown · `aion-shared` plugin |
 
 </div>
 
 <p align="center">
-  <img src="docs/aion-preview.png" alt="Aion Memory — 3D Neural Galaxy Dashboard Preview" width="100%" />
+  <img src="docs/aion-threads.png" alt="Aion Memory — 3D Memory Map Dashboard Preview" width="100%" />
 </p>
 
 ## Quick Start
@@ -113,9 +113,13 @@ The two release files go in `dist/`. The package includes no user vault or saved
 
 ## Features
 
-- **Interactive 3D Neural Brain & Spiral Galaxy:** **Home** renders a [3D brain](web/tools/README.md) with one glowing node for every memory or session in the selected vault, surrounded by a slowly rotating cyan and violet spiral star field that dims on zoom. Nodes and glows adapt as the vault grows, with smooth map zoom, drag-to-rotate, double-click reset, keyboard navigation (arrow keys + `Home`), reduced-motion / pause support, and a WebGL-free fallback to the [local portrait](vault/00_System/Aion%20cortex.png).
-- **Live Directed Memory Links & Search Focus:** Connections follow direct links in note bodies — Obsidian wikilinks such as `[[Night Atlas#Plan|the plan]]` and local Markdown links. Hover or tab to a node to highlight direct neighbors; light pulses flow from linking note to target (both ways for mutual links). Repeated references share a line; overview pages, missing targets, ambiguous titles, and self-links are skipped. Jump straight to any search result with **Show on map** (`Shift+Enter`).
-- **Memories, Projects, Profile & Connect Views:** Browse and filter notes across **Memories** and **Projects** with adaptive page controls. The chart below the brain displays vault totals (filter by memory type or assistant), while **Memory activity** groups the latest 80 notes by edit time with the top three named authors (collapsible below the brain on narrow or short screens). Read and edit notes in a slide-over Markdown drawer with atomic locked writes. **Settings** switches between **Shared** and **Starter** vaults (clearing filters across tabs). **Home**, **Memories**, and **Projects** auto-refresh every 10 seconds while visible and on window focus, pausing whenever a note, the new memory form, or the search palette is open.
+- **Floating threads.** Pull a dot to move the entire network. The nearest threads follow first, then the rest catch up and settle on release. Drag the background to rotate at normal zoom, or to pan after zooming in. Pause floating motion in **Tools → Settings** or use the operating system’s reduced motion preference.
+- **Interactive 3D memory map.** A new memory lights up an existing thread and adds a selectable dot inside the brain or on the spinal cord or nerves. Nerve fibers remain visible even in an empty vault. Archived documents and conversations use diamond markers on nerve branches. Open a marker to read its source. The arrow keys turn the model. Double-click the background or press Home to reset.
+- **Memory links and search.** Connections follow direct links in note bodies, including Obsidian wikilinks such as `[[Night Atlas#Plan|the plan]]` and local Markdown links. Hover or tab to a node to highlight direct neighbors. The pulse travels out along the source fiber and in along the target fiber. Aion skips repeated references, overview pages, missing targets, ambiguous titles, and self-links. Jump straight to any search result with **Show on map** (`Shift+Enter`).
+- **Home.** The bottom dashboard shows note totals, recent activity and authors. On shorter or narrower windows, counts move beside the map or stack above the controls. Choose **Ask Aion**, **+** for a new note or the four-square **Tools** button for the other views and settings. Choose the vault, interface theme, brain palette and motion in Settings. Home, Memories and Projects refresh on focus and every ten seconds when visible and idle.
+- **[Ask Aion](docs/discovery.md)** shows cited passages, timelines, topic waves, interactive charts and project insights. Open a result to read the source line, inspect related notes or see all matches on the map.
+- **[Organize](docs/organize.md)** builds project documents, topic hubs and evidence lists from current notes. Review stale entries, try tagging and folder rules, and undo individual review decisions.
+- **[Sources](docs/sources.md)** searches imported conversations, files, Git history and online documents. Folder checks and live capture require setup. Sources stay separate from shared notes.
 - **1-Click Context Pack:** **Connect** compiles your profile, rules, high-priority core memories, active projects, and recent sessions into a ready-to-paste prompt for web AIs (ChatGPT, Gemini, Claude).
 - **Native Windows Desktop App & Auto-Start Runner:** Single-instance WebView2 + .NET Framework 4.8 desktop shell featuring the orbital **A** logo (`aion.svg` / `Aion.ico`) across the toolbar, loading screen, favicon, and Windows icon. Launching Aion Desktop automatically starts one independent queue runner from the bundled runtime.
 - **Local stdio MCP Bridge:** Exposes memory, Smart Auto-Memory, single-task delegation, and background team project tools over stdio in both standalone mode (`01_Core_Memory/`, `02_Episodic_Logs/`, `03_Entities/`) and shared multi-assistant `AI Memory` mode (`Memories/`, `Sessions/`, `Memory Index.md`).
@@ -200,6 +204,9 @@ Example configuration for Claude Desktop (`%APPDATA%\Claude\claude_desktop_confi
 | `save_memory` | All vaults | `title`, `content`, `type`, `importance`, `tags`, `links`, optional `project` | Create or replace a note (`core`, `episodic`, `entity`) |
 | `capture_memory` | Shared vault | `memory` (`title`, `category`, `fact`, optional context/outputs), optional `client` | Check and save an assistant-selected fact or milestone |
 | `search_memories` | All vaults | `query`, optional `type` and `tag` | Ranked full-text and metadata search |
+| `ask_aion` | All vaults | `question` with `query` and optional filters | Find relevant passages with paths and Markdown line numbers |
+| `related_memories` | All vaults | `path`, optional `limit` | Inspect outgoing links, backlinks and suggestions separately |
+| `memory_insights` | All vaults | Optional `filters` | Read project summaries, recurring topics and last-edit counts |
 | `read_memory` | All vaults | `path` | Read metadata, Markdown body, and full note |
 | `list_recent_memories` | All vaults | Optional `limit` (`1`–`100`) | List newest notes by file modification time |
 | `ask_codex` | Shared (`Antigravity`) | `task`, optional `file` | Explicitly delegate text or one UTF-8 file edit to Codex |
@@ -210,13 +217,30 @@ Example configuration for Claude Desktop (`%APPDATA%\Claude\claude_desktop_confi
 
 ---
 
+## Local discovery
+
+Ask a connected assistant to use `ask_aion` with `{"question":{"query":"What did we decide about startup?"}}`. Results quote the matching passages and cite their notes. `related_memories` suggests connections without editing Markdown. `memory_insights` rebuilds project summaries from current notes on each request.
+
+The Windows package includes the inference runtime. Run the following once per account to install or repair the [Potion 8M model](https://huggingface.co/minishlab/potion-base-8M) for offline search by meaning. The download checks the pinned file digests. The search tools never download weights or send notes to a model service. Without the model, discovery uses word matches. The standard `search_memories` tool keeps its all-words matching behavior.
+
+```powershell
+& "$env:LOCALAPPDATA\Programs\Aion\runtime\python.exe" -m aion_memory.embeddings
+# From a source checkout with the backend installed
+.\.venv\Scripts\python.exe -m aion_memory.embeddings
+```
+
+See the [backend guide](docs/discovery.md) for API examples, local history and reviewed file imports. Open **Home → Tools** in Aion Desktop for these controls.
+
+- **Import** lets you preview a local document or supported chat export, select the source excerpt, and approve one fact for Shared memory. Saving requires Smart Auto-Memory. Closing the preview discards it.
+- **Version history** lets you enable local copies for the selected vault, compare a prior version with the current note, restore it, or clear its history. You can also open it from the note drawer. History is off by default and copies are unencrypted.
+
 ## Smart Auto-Memory & Output Tracking
 
 ### Smart Auto-Memory
 
 In a shared vault, turn on **Settings → Smart Auto-Memory**. The switch applies to the shared folder and all its connected assistants. It defaults to off for new vaults. Pausing preserves existing notes and manual saves. The only setting stored in `.aion-auto-memory` is on or off. The desktop window can be closed during capture.
 
-The assistant identifies meaningful information in the current conversation. Aion checks that single proposed fact, adds metadata and links, and verifies the written Markdown. Aion does not monitor other apps, read chat logs or call a separate model. This requires a connected MCP client that follows the capture instruction. Start a fresh conversation or reconnect the local MCP server after updating. A client may ask for permission to use a write tool.
+The assistant identifies meaningful information in the current conversation. Aion checks that single proposed fact, adds metadata and links, and verifies the written Markdown. Smart Auto-Memory takes only the proposed fact. The separate Sources archive requires explicit setup. This requires a connected MCP client that follows the capture instruction. Start a fresh conversation or reconnect the local MCP server after updating. A client may ask for permission to use a write tool.
 
 Use the following rule in the assistant's local Aion instructions alongside your existing vault and privacy rules:
 
@@ -302,7 +326,7 @@ The first field must be `aion`, with value `Gemini` or `ChatGPT`. The label come
 ├── LICENSE                    # MIT License
 ├── launch-aion-web.ps1        # One-command Windows Web UI launcher
 ├── docs/
-│   └── aion-preview.png       # Live 3D neural galaxy dashboard screenshot (Starter vault)
+│   └── aion-threads.png       # 3D dashboard preview with sample memories
 ├── desktop/                   # Windows x64 WebView2 + .NET 4.8 shell & packager
 │   ├── Aion.cs                # Desktop window, pipe transport & auto-start runner
 │   ├── Setup.cs               # Installer with active-runtime lock guard
@@ -313,7 +337,11 @@ The first field must be `aion`, with value `Gemini` or `ChatGPT`. The label come
 │   ├── client_config.py       # Prints MCP JSON config for AI clients
 │   ├── pyproject.toml         # Package metadata, QuickJS dep, Ruff & Mypy config
 │   ├── src/aion_memory/
-│   │   ├── __main__.py        # stdio MCP server entrypoint (10 tools)
+│   │   ├── __main__.py        # stdio MCP tools, depending on the client
+│   │   ├── embeddings.py      # Offline model setup and passage similarity
+│   │   ├── knowledge.py       # Cited passages, suggestions and insights
+│   │   ├── history.py         # Opt-in local note revisions
+│   │   ├── imports.py         # Desktop file preview and single fact approval
 │   │   ├── automatic.py       # Smart Auto-Memory validation & output handoffs
 │   │   ├── bridge.py          # Explicit Codex ↔ Antigravity CLI delegation
 │   │   ├── desktop.py         # Packaged desktop worker & JSON paste handoff

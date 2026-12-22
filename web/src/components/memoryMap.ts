@@ -1,145 +1,192 @@
-import * as THREE from 'three';
+import { Vector3 } from 'three';
+import type { Region, Thread } from './cortexMaterials';
+import { stroke } from './cortexGlow';
 
-// Spread the first few memories across the initial view, then fill its gaps.
-// Use model coordinates so the memory points rotate with the cortex.
-function spreadJunctions(points: THREE.Vector3[], view: THREE.Matrix4) {
-  const pool = points.map((point) => {
-    const screen = point.clone().applyMatrix4(view);
-    // Prefer the interior of the projected cortex to the thin, bright rim.
-    const r2 = (screen.x / .76) ** 2 + ((screen.y - .21) / .5) ** 2;
-    const weight = (1 + .22 * point.z) / (1 + 6 * r2 ** 6);
-    return { point, screen, weight, distance: Infinity };
-  });
-  const ordered: THREE.Vector3[] = [];
-  const seed = new THREE.Vector2(-.32, .2);
-  let next = pool.reduce((best, item) => (
-    seed.distanceToSquared(item.screen) < seed.distanceToSquared(best.screen) ? item : best
-  ));
-  while (pool.length) {
-    const { screen } = next;
-    ordered.push(next.point);
-    pool.splice(pool.indexOf(next), 1);
-    let high = -1;
-    for (const item of pool) {
-      const distance = (screen.x - item.screen.x) ** 2 + (screen.y - item.screen.y) ** 2;
-      item.distance = Math.min(item.distance, distance);
-      const score = item.distance * item.weight;
-      if (score > high) {
-        next = item;
-        high = score;
+type Site = {
+  thread: Thread;
+  index: number;
+  tip: Vector3;
+  gap: number;
+};
+export type ProjectedMarker = { x: number; y: number; outgoing: string; incoming: string };
+type Branch = Site & {
+  button: HTMLButtonElement;
+  screen: Vector3;
+  marker: ProjectedMarker;
+  progress: number;
+  source: boolean;
+  slot: number;
+};
+export type Project = (p: Vector3, out: Vector3) => Vector3;
+
+// Choose roots directly on the anatomical fibers. Reserve the distal forks
+// for originals. The other nerves and the cord also carry ordinary notes.
+function attachmentSites(threads: Thread[]) {
+  const pools: Record<Region | 'source', Site[]> = { brain: [], spine: [], nerve: [], source: [] };
+  for (const thread of threads) {
+    const { region, points } = thread;
+    const stride = Math.max(1, Math.floor(points.length / 12));
+    for (let i = 2; i < points.length - 2; i += stride) {
+      const tip = points[i];
+      // Inset the cortical sites from the silhouette. Keep the cord and
+      // nerve anchors on the actual braid, including during a spring drag.
+      if (region === 'brain') {
+        const cortex = ((tip.x + 32) / 164) ** 2 + ((tip.y + 287) / 105) ** 2;
+        const cerebellum = ((tip.x - 49) / 48) ** 2 + ((tip.y + 165) / 30) ** 2;
+        if (Math.min(cortex, cerebellum) > 1) continue;
       }
+      if (region === 'spine' && (tip.y < -122 || tip.y > 390)) continue;
+      if (region === 'nerve' && (Math.abs(tip.x - 41) < 51 || tip.y > 383)) continue;
+      if (Math.abs(tip.x) > 265) continue;
+      const pool = region === 'nerve' && i > points.length * 0.67 ? 'source' : region;
+      const seedX = { brain: -138, spine: 21, nerve: -110, source: 151 }[pool];
+      const seedY = { brain: -290, spine: 72, nerve: 212, source: 202 }[pool];
+      pools[pool].push({ thread, index: i, tip, gap: 1e7 / (1 + Math.hypot(tip.x - seedX, tip.y - seedY)) });
     }
   }
-  return ordered;
-}
-
-type Marker = { button: HTMLButtonElement; anchor: THREE.Vector3; screen: THREE.Vector3 };
-
-// Two points on opposite sides of the glass can project to the very same
-// pixel. Nudge only their screen positions, leaving the 3D anchors untouched.
-function separate(markers: Marker[], gap: number) {
-  for (let pass = 0; pass < 3; pass++) {
-    markers.sort((a, b) => a.screen.x - b.screen.x);
-    let adjusted = false;
-    for (let i = 0; i < markers.length; i++) {
-      const a = markers[i].screen;
-      for (let j = i + 1; j < markers.length; j++) {
-        const b = markers[j].screen;
-        const dx = b.x - a.x, dy = b.y - a.y;
-        if (dx >= gap) break;
-        if (Math.abs(dy) >= gap) continue;
-        const distance = Math.hypot(dx, dy);
-        if (distance >= gap * .998) continue;
-        const shift = (gap - distance) * .5;
-        const x = distance ? dx * shift / distance : shift;
-        const y = distance ? dy * shift / distance : 0;
-        a.x -= x;
-        a.y -= y;
-        b.x += x;
-        b.y += y;
-        adjusted = true;
+  const order: Region[] = [
+    'brain',
+    'nerve',
+    'spine',
+    'brain',
+    'brain',
+    'nerve',
+    'brain',
+    'brain',
+    'brain',
+    'nerve',
+    'brain',
+    'spine',
+    'brain',
+    'brain',
+    'nerve',
+  ];
+  const slots: Site[][] = [[], []];
+  return (slot: number, source: boolean) => {
+    const series = slots[Number(source)];
+    if (series[slot]) return series[slot];
+    const region = source ? 'source' : order[slot % order.length];
+    const pool = pools[region];
+    const score = (s: Site) => s.gap * (1 + s.tip.z / 380);
+    const best = pool.reduce((a, b) => (score(a) > score(b) ? a : b));
+    const tip = best.tip;
+    // Space markers by selecting an unused point on a fiber. Moving a
+    // projected button in screen space would detach it from that fiber.
+    const neighbors = region === 'nerve' || region === 'source' ? [pools.nerve, pools.source] : [pool];
+    for (const group of neighbors) {
+      for (const site of group) {
+        const p = site.tip;
+        const dz = p.z - tip.z;
+        const dx = p.x - tip.x - 0.06 * dz;
+        const dy = p.y - tip.y - (region === 'brain' ? 0.05 * dz : 0);
+        site.gap = Math.min(site.gap, dx * dx + dy * dy + 0.001 * dz * dz);
       }
     }
-    if (!adjusted) break;
-  }
+    if (pool.every((site) => site.gap === 0))
+      pool.forEach((site) => {
+        site.gap = 1;
+      });
+    series.push(best);
+    return best;
+  };
 }
 
-export function createMemoryMap(
-  layer: HTMLElement,
-  junctions: THREE.Vector3[],
-  cortex: THREE.BufferGeometry,
-  scene: THREE.Scene,
-  camera: THREE.Camera,
-) {
-  const matrix = new THREE.Matrix4();
-  function projection() {
-    return matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
-      .multiply(scene.matrixWorld);
+export function createMemoryMap(layer: HTMLElement, threads: Thread[]) {
+  const choose = attachmentSites(threads);
+  const live = new Map<HTMLButtonElement, Branch>();
+  let initial = true;
+  let branches: Branch[] = [],
+    points: ProjectedMarker[] = [];
+  const sample = new Vector3();
+  const active = new Set<Thread>();
+  function illuminate() {
+    active.clear();
+    for (const { button, thread } of branches) {
+      if (button.matches('[data-preview], [data-linked], [data-match]')) active.add(thread);
+    }
   }
-  const anchors = spreadJunctions(junctions, projection());
-  const vertices = cortex.getAttribute('position');
-  const slots = new Map<HTMLButtonElement, number>();
-  let markers: Marker[] = [];
-  let points: THREE.Vector3[] = [];
-  let previousSize = 0;
-  const previousView = new THREE.Matrix4();
-
   function sync() {
-    // React keys buttons by vault path. Preserve those slots across live edits,
-    // insertions and deletions, reusing any holes before extending the map.
-    for (const button of slots.keys()) {
-      if (button.parentNode !== layer) slots.delete(button);
+    const used = [new Set<number>(), new Set<number>()];
+    const next = [0, 0];
+    for (const [button, { slot, source }] of live) {
+      if (button.parentElement !== layer) live.delete(button);
+      else used[Number(source)].add(slot);
     }
-    const used = new Set(slots.values());
-    let free = 0;
-    const buttons = Array.from(layer.querySelectorAll('button'));
-    for (const button of buttons) {
-      if (slots.has(button)) continue;
-      while (used.has(free)) free++;
-      const slot = free++;
-      slots.set(button, slot);
-      // Larger vaults can use the rest of the cortex surface too.
-      if (slot >= anchors.length) {
-        const index = Math.floor(((slot * .61803398875) % 1) * vertices.count);
-        anchors.push(new THREE.Vector3().fromBufferAttribute(vertices, index));
-      }
-      const { x, y } = anchors[slot];
-      const tint = x - .33 * y;
-      const color = tint < -.42 ? '#36eaff' : tint < -.12 ? '#539cff'
-        : tint < .14 ? '#bc80ff' : tint < .33 ? '#ff7fc8' : '#ffae52';
-      button.style.setProperty('--light', color);
+    branches = Array.from(layer.querySelectorAll('button'), (button) => {
+      const existing = live.get(button);
+      if (existing) return existing;
+      const source = button.hasAttribute('data-thread');
+      const region = Number(source);
+      while (used[region].has(next[region])) next[region]++;
+      const slot = next[region]++;
+      const site = choose(slot, source);
+      button.dataset.region = site.thread.region;
       button.style.setProperty('--offset', `-${(slot * 1.37) % 3}s`);
-    }
-    markers = buttons.map((button) => ({
-      button, anchor: anchors[slots.get(button)!], screen: new THREE.Vector3(),
-    }));
-    // separate() sorts markers along the X axis. Preserve node order for links.
-    points = markers.map(({ screen }) => screen);
-    previousSize = -1;
+      const marker = { x: 0, y: 0, outgoing: '', incoming: '' };
+      const branch = {
+        ...site,
+        button,
+        slot,
+        source,
+        marker,
+        screen: new Vector3(),
+        progress: initial ? 1 : 0,
+      };
+      live.set(button, branch);
+      return branch;
+    });
+    points = branches.map((branch) => branch.marker);
+    initial = false;
+    illuminate();
   }
 
-  const centerDepth = new THREE.Vector3().project(camera).z;
-  function project(size: number) {
-    // Reuse the exact camera and model matrices used by the last WebGL draw.
-    // No layout reads or React state updates in the animation loop.
-    const transform = projection();
-    if (size === previousSize && previousView.equals(transform)) return;
-    previousSize = size;
-    previousView.copy(transform);
-    for (const { anchor, screen } of markers) screen.copy(anchor).applyMatrix4(transform);
-    const gap = THREE.MathUtils.clamp(size * .048, 22, 32);
-    if (size > 0 && markers.length > 1) {
-      separate(markers, Math.min(2 * gap / size, .72 / Math.sqrt(markers.length)));
-    }
-    for (const { button, screen: p } of markers) {
-      const dx = (p.x * size / 2).toFixed(2);
-      const dy = (-p.y * size / 2).toFixed(2);
-      button.style.transform = `translate3d(${dx}px, ${dy}px, 0) scale(var(--inverse))`;
-      button.style.zIndex = String(Math.round((1 - p.z) * 10000));
-      button.toggleAttribute('data-far', p.z > centerDepth);
+  function draw(
+    ctx: CanvasRenderingContext2D,
+    project: Project,
+    size: number,
+    colors: string[],
+    dt: number,
+    moving: boolean,
+    held?: Branch,
+  ) {
+    const half = size / 2;
+    for (const branch of branches) {
+      branch.progress = moving ? Math.min(1, branch.progress + dt / 0.5) : 1;
+      const { progress, tip, screen, marker, thread, index, button, source } = branch;
+      project(tip, screen);
+      const x = screen.x,
+        y = screen.y;
+      const color = colors[source ? 4 : thread.color];
+      if (button.style.getPropertyValue('--light') !== color) button.style.setProperty('--light', color);
+      button.style.transform = `translate3d(${x.toFixed(2)}px, ${y.toFixed(2)}px, 0) scale(var(--inverse))`;
+      button.style.zIndex = String(branch === held ? 950 : Math.round(400 + screen.z));
+      button.toggleAttribute('data-far', screen.z < -20);
+      if (progress < 1) button.style.opacity = String(progress);
+      else if (button.style.opacity) button.style.removeProperty('opacity');
+      marker.x = x / half;
+      marker.y = -y / half;
+      marker.incoming = marker.outgoing = '';
+      if (progress >= 1 && !active.has(thread)) continue;
+
+      // Grow and pulse along the exact polyline sampled by the renderer.
+      // Use the longer side of the site so the trace stays inside its fiber.
+      const direction = index > (thread.points.length - 1) / 2 ? -1 : 1;
+      const span = Math.min(7, direction < 0 ? index : thread.points.length - 1 - index);
+      const segment: string[] = [];
+      if (progress < 1) ctx.beginPath();
+      for (let i = span; i >= 0; i--) {
+        project(thread.points[index + i * direction], sample);
+        if (progress < 1 && span - i <= progress * span) ctx.lineTo(sample.x, sample.y);
+        if (active.has(thread)) segment.push(`${(sample.x * 500) / half},${(sample.y * 500) / half}`);
+      }
+      if (progress < 1) stroke(ctx, color, 1.2, 1 - progress * progress);
+      if (segment.length) {
+        marker.incoming = 'M' + segment.join('L');
+        marker.outgoing = 'M' + segment.reverse().join('L');
+      }
     }
     return points;
   }
   sync();
-  return { sync, project };
+  return { sync, live, draw, active, illuminate };
 }

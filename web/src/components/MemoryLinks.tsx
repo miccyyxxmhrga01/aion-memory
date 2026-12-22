@@ -1,9 +1,8 @@
 import { memo, useId } from 'react';
 import type { MemoryNode } from '../types';
+import type { ProjectedMarker } from './memoryMap';
 
-type Point = { x: number; y: number };
 type Link = { from: number; to: number; mutual: boolean };
-const BEND = .16;
 
 // One strand per pair. Keep its direction so photons follow the note that
 // contains the link, and send a second photon back for mutual references.
@@ -29,19 +28,20 @@ export const MemoryLinks = memo(function MemoryLinks({ nodes }: { nodes: MemoryN
     <svg className="memory-links" aria-hidden="true" viewBox="-500 -500 1000 1000" fill="none">
       <defs>
         <linearGradient id={id} gradientUnits="userSpaceOnUse" x1="-290" x2="290">
-          <stop stopColor="#49f6ff" />
-          <stop offset=".36" stopColor="#8cc5ff" />
-          <stop offset=".57" stopColor="#ce96ff" />
-          <stop offset=".8" stopColor="#ffacdb" />
-          <stop offset="1" stopColor="#ffc174" />
+          <stop stopColor="var(--map-1)" />
+          <stop offset=".36" stopColor="var(--map-2)" />
+          <stop offset=".57" stopColor="var(--map-3)" />
+          <stop offset=".8" stopColor="var(--map-4)" />
+          <stop offset="1" stopColor="var(--map-5)" />
         </linearGradient>
       </defs>
       {strands(nodes).map(({ from, to, mutual }) => {
         const key = `${id}-${from}-${to}`;
         return (
-          <g key={key} className="memory-link" data-from={from} data-to={to}
-            stroke={`url(#${id})`}>
-            <defs><path id={key} pathLength="100" /></defs>
+          <g key={key} className="memory-link" data-from={from} data-to={to} stroke={`url(#${id})`}>
+            <defs>
+              <path id={key} pathLength="100" />
+            </defs>
             <use href={`#${key}`} className="link-glow" />
             <use href={`#${key}`} className="link-line" />
             <use href={`#${key}`} className="link-pulse" />
@@ -53,8 +53,8 @@ export const MemoryLinks = memo(function MemoryLinks({ nodes }: { nodes: MemoryN
   );
 });
 
-// Capture references once per vault snapshot. The WebGL render loop supplies
-// the final, collision-adjusted coordinates in the same order as the buttons.
+// Capture references once per vault snapshot. The 3D render loop supplies
+// the on-fiber coordinates in the same order as the buttons.
 export function bindMemoryLinks(layer: HTMLElement) {
   const buttons = Array.from(layer.querySelectorAll('button'));
   const links = Array.from(layer.querySelectorAll<SVGGElement>('.memory-link'), (group) => ({
@@ -63,7 +63,7 @@ export function bindMemoryLinks(layer: HTMLElement) {
     from: Number(group.dataset.from),
     to: Number(group.dataset.to),
   }));
-  let positions: Point[] = [];
+  let positions: ProjectedMarker[] = [];
   let active = -1;
   let related: typeof links = [];
 
@@ -77,30 +77,32 @@ export function bindMemoryLinks(layer: HTMLElement) {
     const viewport = layer.closest('.map-viewport')!.getBoundingClientRect();
     const r = map.width / 2;
     if (!r) return;
-    const w = title.offsetWidth, h = title.offsetHeight;
-    const x = map.left + (1 + at.x) * r, y = map.top + (1 - at.y) * r;
+    const w = title.offsetWidth,
+      h = title.offsetHeight;
+    const x = map.left + (1 + at.x) * r,
+      y = map.top + (1 - at.y) * r;
     const middle = Math.max(viewport.left + 10, Math.min(x - w / 2, viewport.right - 10 - w));
     const choices = [
-      [middle, y - h - 22], [middle, y + 22],
-      [x - w - 22, y - h / 2], [x + 22, y - h / 2],
+      [middle, y - h - 22],
+      [middle, y + 22],
+      [x - w - 22, y - h / 2],
+      [x + 22, y - h / 2],
     ];
     let best = Infinity;
     for (const [left, top] of choices) {
-      if (left < viewport.left || top < viewport.top ||
-          left + w > viewport.right || top + h > viewport.bottom) continue;
+      if (
+        left < viewport.left ||
+        top < viewport.top ||
+        left + w > viewport.right ||
+        top + h > viewport.bottom
+      )
+        continue;
       let covered = 0;
       for (const { from, to } of related) {
         const other = positions[from === active ? to : from];
-        const dx = (other.x - at.x) * r, dy = (at.y - other.y) * r;
-        const bend = from === active ? BEND : -BEND;
-        // Sample the same quadratic as the visible strand, including its end.
-        for (let i = 1; i <= 12; i++) {
-          const t = i / 12, offset = 2 * bend * t * (1 - t);
-          const px = x + t * dx - offset * dy, py = y + t * dy + offset * dx;
-          if (px > left - 8 && px < left + w + 8 && py > top - 8 && py < top + h + 8) {
-            covered += i === 12 ? 5 : 1;
-          }
-        }
+        const px = map.left + (1 + other.x) * r,
+          py = map.top + (1 - other.y) * r;
+        if (px > left - 8 && px < left + w + 8 && py > top - 8 && py < top + h + 8) covered++;
       }
       if (covered < best) {
         title.style.translate = `${left - x}px ${top - y}px`;
@@ -118,20 +120,25 @@ export function bindMemoryLinks(layer: HTMLElement) {
     for (const { group, from, to } of links) {
       const connected = active === from || active === to;
       group.toggleAttribute('data-active', connected);
+      group.toggleAttribute(
+        'data-match',
+        buttons[from].hasAttribute('data-match') && buttons[to].hasAttribute('data-match'),
+      );
       if (connected) buttons[active === from ? to : from].setAttribute('data-linked', '');
     }
     placeTitle();
   }
 
-  function draw(points: Point[]) {
+  function draw(points: ProjectedMarker[]) {
     positions = points;
-    for (const { path, from, to } of links) {
-      const a = points[from], b = points[to];
-      const x = a.x * 500, y = a.y * -500;
-      const dx = b.x * 500 - x, dy = b.y * -500 - y;
-      const cx = x + dx * .5 - dy * BEND;
-      const cy = y + dy * .5 + dx * BEND;
-      path.setAttribute('d', `M${x},${y} Q${cx},${cy} ${x + dx},${y + dy}`);
+    for (const { path, group, from, to } of links) {
+      if (!group.hasAttribute('data-active') && !group.hasAttribute('data-match')) {
+        if (path.hasAttribute('d')) path.removeAttribute('d');
+        continue;
+      }
+      // Two separate subpaths keep directional pulses on the source and
+      // target fibers even when the notes are on opposite sides of the map.
+      path.setAttribute('d', points[from].outgoing + points[to].incoming);
     }
     placeTitle();
   }

@@ -1,0 +1,142 @@
+.cortex-map {
+  --map-1: #52edff;
+  --map-2: #88afff;
+  --map-3: #cb98ff;
+  --map-4: #ff95d1;
+  --map-5: #ffc478;
+  --map-original: #ffc478;
+}
+.cortex-map[data-palette='ocean'] {
+  --map-1: #90faff;
+  --map-2: #58bdff;
+  --map-3: #a29eff;
+  --map-4: #6ad1ff;
+  --map-5: #6fffd9;
+  --map-original: #6fffd9;
+}
+.cortex-map[data-palette='amber'] {
+  --map-1: #fff3a2;
+  --map-2: #ffcb6d;
+  --map-3: #ffad5e;
+  --map-4: #ff8959;
+  --map-5: #ff9a9d;
+  --map-original: #ff9a9d;
+}
+.cortex-map[data-palette='spectrum'] {
+  --map-1: #b4f65f;
+  --map-2: #ffd54e;
+  --map-3: #ff8252;
+  --map-4: #ff6442;
+  --map-5: #ff3454;
+}
+.cortex-map .memory-node {
+  --light: var(--map-1);
+}
+.cortex-map .memory-node[data-thread] {
+  --light: var(--map-original);
+}
+.memory-node[data-thread]::before,
+.memory-node[data-thread]::after {
+  border-radius: 22%;
+  rotate: 45deg;
+}
+.memory-node[data-thread]::before {
+  width: max(6px, var(--point-size));
+}
+.memory-node[data-thread]::after {
+  width: max(10px, calc(1.7 * var(--point-size)));
+  opacity: 0.85;
+}
+.memory-layer[data-filtered] .memory-node:not([data-match], [data-preview], [data-linked]) {
+  opacity: 0.27;
+}
+.memory-layer[data-filtered] .memory-link:not([data-match], [data-active]) {
+  opacity: 0.1;
+}
+.memory-layer .memory-link[data-match] {
+  opacity: 1;
+}
+.memory-link[data-match] .link-line {
+  stroke: var(--map-1);
+  stroke-width: calc(1.45 * var(--inverse));
+}
+.memory-layer .memory-node[data-match] {
+  opacity: 1;
+  z-index: 800 !important;
+  --point-size: 9px;
+}
+.memory-layer .memory-node[data-match][data-preview] {
+  z-index: 1000 !important;
+}
+.memory-node[data-match]::before {
+  opacity: 1;
+  background: white;
+  box-shadow:
+    0 0 4px 2px currentColor,
+    0 0 16px 4px currentColor;
+}
+.memory-node[data-match]::after {
+  opacity: 1;
+  width: 19px;
+  border-color: white;
+}
+.memory-node[data-match] .memory-title strong {
+  color: var(--light);
+}
+.memory-layer[data-crowded] .memory-node[data-match]:not([data-preview])::before {
+  width: max(4px, calc(8px * var(--detail)));
+  box-shadow: 0 0 6px 2px currentColor;
+}
+.memory-layer[data-crowded] .memory-node[data-match]:not([data-preview])::after {
+  width: max(8px, calc(14px * var(--detail)));
+}
+.match-rank {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  width: 19px;
+  aspect-ratio: 1;
+  background: #071325;
+  color: white;
+  font: 600 11px/1 var(--font-sans);
+  border-radius: 50%;
+}
+.memory-node[data-thread] .match-rank {
+  border-radius: 25%;
+  width: 17px;
+}
+
+.memory-node {
+  cursor: grab;
+  touch-action: none;
+  --point-size: clamp(4.5px, calc(10px * var(--detail)), 7.5px);
+}
+.memory-node::before {
+  box-shadow:
+    0 0 0 1px #080814a1,
+    0 0 4px 1px currentColor,
+    0 0 10px currentColor;
+}
+.cortex-interaction[data-dragging] .memory-node {
+  cursor: grabbing;
+}
+.cortex-map .map-controls button {
+  width: 32px;
+  min-width: 32px;
+  height: 32px;
+}
+.cortex-map .map-controls {
+  background: transparent;
+  border: 0;
+  opacity: 0.67;
+  bottom: 10px;
+  right: 14px;
+}
+.cortex-map .map-controls:focus-within {
+  opacity: 1;
+}
+@media (hover: hover) {
+  .cortex-map .map-controls:hover {
+    opacity: 1;
+  }
+}

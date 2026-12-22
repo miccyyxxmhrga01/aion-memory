@@ -29,6 +29,7 @@ from .notes import (
 from .store import Vault, _validate_entry
 
 ASSISTANTS = ("Claude", "Codex", "Antigravity", "ChatGPT", "Gemini")
+WRITERS = (*ASSISTANTS, "Import")
 OVERVIEWS = {
     "Memory Index.md",
     "Projects.md",
@@ -38,7 +39,10 @@ OVERVIEWS = {
     "Rules & Instructions.md",
     "Session History.md",
 }
-PREFIX = re.compile(rf"^\d{{4}}-\d\d-\d\d(?: \d{{6}})? - (?:{'|'.join(ASSISTANTS)}) - ")
+PREFIX = re.compile(rf"^\d{{4}}-\d\d-\d\d(?: \d{{6}})? - (?:{'|'.join(WRITERS)}) - ")
+PREFIX_ASSISTANT = re.compile(
+    rf"^\d{{4}}-\d\d-\d\d(?: \d{{6}})? - ({'|'.join(WRITERS)}) - "
+)
 LOG = logging.getLogger(__name__)
 
 
@@ -57,11 +61,43 @@ def _split(text: str) -> tuple[dict[str, Any], str]:
     return data, text[header.end() :].strip()
 
 
+def note_details(note: Note, mode: str) -> tuple[str, str | None, str | None, str | None]:
+    try:
+        normalized_md = note.markdown.replace("\r\n", "\n").replace("\r", "\n")
+        fields, _ = _split(normalized_md)
+    except MemoryFormatError:
+        fields = {}
+    raw_assistant = fields.get("assistant")
+    assistant = (
+        raw_assistant.strip()
+        if isinstance(raw_assistant, str) and raw_assistant.strip()
+        else None
+    )
+    if assistant is None and mode == "shared":
+        match = PREFIX_ASSISTANT.match(note.title)
+        if match:
+            assistant = match.group(1)
+    raw_updated_by = fields.get("updated_by")
+    updated_by = (
+        raw_updated_by.strip()
+        if isinstance(raw_updated_by, str) and raw_updated_by.strip()
+        else None
+    )
+    raw_project = fields.get("project")
+    project = (
+        raw_project.strip()
+        if isinstance(raw_project, str) and raw_project.strip()
+        else None
+    )
+    display_title = PREFIX.sub("", note.title) if mode == "shared" else note.title
+    return display_title, assistant, updated_by, project
+
+
 class SharedVault(Vault):
     """Read the shared index and legacy notes without rewriting or importing them."""
 
     def __init__(self, root: Path, assistant: str):
-        if assistant not in ASSISTANTS:
+        if assistant not in WRITERS:
             raise ValueError(f"AION_ASSISTANT must be one of: {', '.join(ASSISTANTS)}.")
         self.assistant = assistant
         _validate_entry(root, directory=True)
