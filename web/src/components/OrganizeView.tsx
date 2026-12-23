@@ -5,6 +5,7 @@ import {
   Clipboard,
   Clock3,
   Code2,
+  FileSearch,
   FileText,
   Folder,
   Hash,
@@ -16,8 +17,10 @@ import {
 import { request } from '../api/client';
 import { OrganizeReview, OrganizeRules } from './OrganizeReview';
 import '../styles/organize.css';
+import { Layouts, type ToolData, type RunTool } from './OrganizerTools';
+import { EvidenceView } from './EvidenceView';
 
-type OpenNote = (path: string, line?: number) => void;
+type OpenNote = (path: string, line?: number, turn?: string) => void;
 interface Note {
   path: string;
   title: string;
@@ -57,27 +60,29 @@ export interface OrganizerSettings {
   rules: Rule[];
 }
 type Section = 'projects' | 'topics' | 'folders' | 'ideas';
-type Tab = Section | 'review' | 'rules';
+type Tab = Section | 'evidence' | 'review' | 'rules';
 type Outcome = 'accept' | 'reject' | 'current';
 interface Change extends Labels {
   id: string;
   index: number;
 }
-export type Organizer = Record<Section, Page[]> & {
-  expected: string;
-  settings: OrganizerSettings;
-  available: boolean;
-  notes: Note[];
-  quotes: Quote[];
-  suggestions: (Change & { reason: string; source: number | null })[];
-  history: (Change & { day: string; outcome: Outcome })[];
-};
+export type Organizer = ToolData &
+  Record<Section, Page[]> & {
+    expected: string;
+    settings: OrganizerSettings;
+    available: boolean;
+    notes: Note[];
+    quotes: Quote[];
+    suggestions: (Change & { reason: string; source: number | null })[];
+    history: (Change & { day: string; outcome: Outcome })[];
+  };
 
 const tabs = [
   ['projects', 'Project docs', FileText],
   ['topics', 'Topic hubs', Hash],
   ['folders', 'Folders', Folder],
   ['ideas', 'Ideas & beliefs', Lightbulb],
+  ['evidence', 'Evidence', FileSearch],
   ['review', 'Review', Check],
   ['rules', 'Rules & model', SlidersHorizontal],
 ] as const;
@@ -282,7 +287,9 @@ function Library({ section, data, open }: { section: Section; data: Organizer; o
   );
 }
 
-export function OrganizeView({ onOpenNote }: { onOpenNote: OpenNote }) {
+export function OrganizeView({ onOpenNote, onChange }: { onOpenNote: OpenNote; onChange: () => void }) {
+  const [revision, setRevision] = useState(0);
+  const [layouts, setLayouts] = useState(false);
   const [tab, setTab] = useState<Tab>('projects');
   const [data, setData] = useState<Organizer>();
   const [busy, setBusy] = useState(true);
@@ -332,7 +339,7 @@ export function OrganizeView({ onOpenNote }: { onOpenNote: OpenNote }) {
     };
   }, [call]);
   useEffect(() => {
-    if (tab === 'rules' || tab === 'review') return;
+    if (tab === 'rules' || tab === 'review' || tab === 'evidence') return;
     const refresh = window.setInterval(() => {
       if (document.visibilityState === 'visible') void call('view', {}, '', true);
     }, 45000);
@@ -340,8 +347,12 @@ export function OrganizeView({ onOpenNote }: { onOpenNote: OpenNote }) {
   }, [call, tab]);
   const count = data ? data.suggestions.length + data.notes.filter((n) => n.stale).length : 0;
   const switchTab = (id: Tab) => {
+    setLayouts(false);
     setTab(id);
     setMessage('');
+  };
+  const run: RunTool = (operation, success) => {
+    if (data && !busy) void call('tools', { expected: data.expected, ...operation }, success);
   };
   const title = (id: Tab, label: string) => (id === 'review' && count ? label + ' (' + count + ')' : label);
   return (
@@ -358,7 +369,9 @@ export function OrganizeView({ onOpenNote }: { onOpenNote: OpenNote }) {
           <button
             className="btn btn-ghost"
             disabled={busy}
-            onClick={() => void call('view', {}, 'Up to date')}
+            onClick={() =>
+              tab === 'evidence' ? setRevision((v) => v + 1) : void call('view', {}, 'Up to date')
+            }
           >
             <RefreshCw size={14} />
             Refresh
@@ -399,8 +412,30 @@ export function OrganizeView({ onOpenNote }: { onOpenNote: OpenNote }) {
             </p>
           )}
           <div className="panel org-panel" aria-busy={busy}>
-            {tab === 'review' ? (
+            {tab === 'folders' && (
+              <nav aria-label="Folder tools" className="org-filters">
+                <button aria-pressed={!layouts} onClick={() => setLayouts(false)}>
+                  Browse
+                </button>
+                <button aria-pressed={layouts} onClick={() => setLayouts(true)}>
+                  Layouts &amp; merge
+                </button>
+              </nav>
+            )}
+            {tab === 'folders' && layouts ? (
+              <Layouts data={data} busy={busy} run={run} />
+            ) : tab === 'evidence' ? (
+              <EvidenceView
+                key={revision}
+                open={onOpenNote}
+                onChange={() => {
+                  onChange();
+                  void call('view', {}, '', true);
+                }}
+              />
+            ) : tab === 'review' ? (
               <OrganizeReview
+                run={run}
                 data={data}
                 busy={busy}
                 open={onOpenNote}

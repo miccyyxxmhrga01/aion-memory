@@ -13,10 +13,29 @@ interface NoteDrawerProps {
   assistants: string[];
   onClose: () => void;
   onHistory: (path: string) => void;
-  onOpen: (path:string)=>void;
+  onOpen: (path:string, line?:number, turn?:string)=>void;
   line?: number;
   onSaveMemory: (payload: SaveMemoryPayload) => Promise<void>;
   onSaveOverview: (name: string, content: string) => Promise<void>;
+}
+
+function CitedText({ text, open }: { text: string; open: NoteDrawerProps['onOpen'] }) {
+  const references: { path: string; line: number; turn: string }[] = [];
+  const body = text.replace(
+    /^\[Source · line (\d+)\]\(#sources\/([a-f0-9]{32})\/([a-f0-9]{32})\/\1\)\r?$/gm,
+    (_, n, id, turn) => {
+      references.push({ path: 'source:' + id, line: Number(n), turn });
+      return '';
+    },
+  );
+  return <>
+    <div className="md-body" dangerouslySetInnerHTML={{ __html: renderMarkdownHtml(body) }} />
+    {references.map(({ path, line, turn }, i) => (
+      <button key={i} className="btn btn-ghost" onClick={() => open(path, line, turn)}>
+        Source {i + 1} · line {line}
+      </button>
+    ))}
+  </>;
 }
 
 export function NoteDrawer({
@@ -269,12 +288,7 @@ export function NoteDrawer({
                   ))}
                 </div>
               )}
-              <div
-                className="md-body"
-                dangerouslySetInnerHTML={{
-                  __html: renderMarkdownHtml(note.content || note.markdown),
-                }}
-              />
+              <CitedText text={note.content || note.markdown} open={onOpen} />
               {!note.is_overview && <Connections path={note.path} open={onOpen}
                 link={p=>{setLinksInput(p);setEditing(true);}}/>}
             </div>

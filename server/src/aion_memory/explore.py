@@ -10,9 +10,22 @@ from .store import Vault
 
 
 def dashboard(vault: Vault, action: str, body: dict[str, Any]) -> object:
+    if action == "evidence":
+        from .evidence import review
+
+        return review(vault, body)
+    if action == "clusters":
+        from .clusters import groups
+
+        return groups(vault)
     if action == "originals":
         return sources.summaries(vault)
     if action == "ask":
+        archive = body.pop("include_archive", False)
+        if not isinstance(archive, bool):
+            raise MemoryFormatError("Choose whether to include sources.")
+        since, until = body.pop("source_since", None), body.pop("source_until", None)
+        period = knowledge.Scope(since=since, until=until)
         paths = body.pop("paths", None)
         if paths is not None and (
             not isinstance(paths, list) or any(not isinstance(path, str) for path in paths)
@@ -22,6 +35,8 @@ def dashboard(vault: Vault, action: str, body: dict[str, Any]) -> object:
             vault,
             knowledge.Question.model_validate(body),
             allowed=None if paths is None else set(paths),
+            include_archive=archive,
+            period=(period.since, period.until),
         )
     if action == "index":
         entries = knowledge._entries(vault)

@@ -9,7 +9,7 @@ from collections import Counter, defaultdict
 from collections.abc import Iterator
 from dataclasses import dataclass, replace
 from datetime import date, datetime
-from typing import Literal, Self
+from typing import Any, Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
@@ -43,10 +43,27 @@ class Scope(BaseModel):
         return self
 
 
+_FIRST = re.compile(
+    r"^(?:when (?:did (?:i|we|you) first (?:mention|raise|discuss|talk about|write about)"
+    r"|was (.+?) first (?:mentioned|discussed|raised))|"
+    r"(?:(?:show|find) (?:me )?)?(?:the )?(?:first|earliest) mention of)\s*(.*?)\??$",
+    re.I,
+)
+
+
 class Question(Scope):
     query: str = Field(min_length=1, max_length=512)
     limit: int = Field(default=5, ge=1, le=25, strict=True)
     mode: Literal["hybrid", "keyword"] = "hybrid"
+    order: Literal["relevance", "first"] = "relevance"
+
+    @model_validator(mode="after")
+    def detect_first(self) -> Self:
+        match = _FIRST.match(self.query)
+        if match and (match[1] or match[2]):
+            self.order = "first"
+            self.query = (match[1] or match[2]).strip()
+        return self
 
 
 class Related(BaseModel):
@@ -166,6 +183,8 @@ class Passage:
             "project": self.item.project,
             "assistant": self.item.author,
             "modified": self.item.day.isoformat(),
+            "date": self.item.note.metadata.created.isoformat(),
+            "basis": "Note created",
         }
 
 
@@ -197,13 +216,17 @@ def _passages(item: Entry) -> Iterator[Passage]:
     first = raw.count("\n", 0, offset) + 1
     for number, value in enumerate(raw[offset:].split("\n"), first):
         text = value.strip()
-        if not text or text.startswith("#") or re.fullmatch(r"- \[\[.*\]\]", text):
+        if (
+            not text
+            or text.startswith(("#", "[Source · line "))
+            or re.fullmatch(r"- \[\[.*\]\]", text)
+        ):
             continue
         for chunk in _chunks(text):
             yield Passage(item, number, chunk)
 
 
-def _context_matches(terms: set[str], passages: list[Passage], vectors: list[float]) -> set[int]:
+def _context_matches(terms: set[str], texts: list[str], vectors: list[float]) -> set[int]:
     """Look for independent supporting words in borderline short queries.
 
     A lone literal match can be an unrelated sense of a word. Conversely, several
@@ -214,7 +237,7 @@ def _context_matches(terms: set[str], passages: list[Passage], vectors: list[flo
     ceiling = 0.35 if len(terms) == 1 else 0.5
     for i, score in enumerate(vectors):
         if 0.25 <= score < ceiling:
-            words = _words(passages[i].text) - terms - _GENERIC
+            words = _words(texts[i]) - terms - _GENERIC
             if words:
                 context[i] = words
     if not context:
@@ -239,37 +262,21 @@ def _context_matches(terms: set[str], passages: list[Passage], vectors: list[flo
     }
 
 
-def ask(vault: Vault, request: Question, *, allowed: set[str] | None = None) -> dict[str, object]:
-    """Rank individual passages. Never present an inferred fact as a quotation."""
+def rank_texts(
+    request: Question, texts: list[str], labels: list[set[str]], weights: dict[str, float]
+) -> tuple[str, list[tuple[int, float, float]]]:
+    """Use the same admission and scoring rules for a batch of notes or original passages."""
     query = request.query.casefold()
-    terms = _words(query)
-    if not terms:
-        raise MemoryFormatError("Include a topic or keyword in the question.")
-    entries = _snapshot(vault, request)
-    if allowed is not None:
-        entries = [entry for entry in entries if entry.note.path in allowed]
-    passages = [p for entry in entries for p in _passages(entry)]
-    vectors = None
-    if request.mode == "hybrid":
-        vectors = embeddings.similarities(query, [p.text for p in passages])
+    terms = set(weights)
+    vectors = embeddings.similarities(query, texts) if request.mode == "hybrid" else None
     supported: set[int] = set()
     if vectors is not None and len(terms) <= 2:
-        supported = _context_matches(terms, passages, vectors)
-
-    # Give rare query terms more weight than ubiquitous project names.
-    frequency: Counter[str] = Counter()
-    labels: dict[str, set[str]] = {}
-    for entry in entries:
-        label = " ".join([entry.title, entry.project or "", *entry.note.metadata.tags])
-        labels[entry.note.path] = _words(label)
-        frequency.update(terms & (_words(entry.note.content) | labels[entry.note.path]))
-    weights = {t: 1 + math.log((len(entries) + 1) / (frequency[t] + 1)) for t in terms}
+        supported = _context_matches(terms, texts, vectors)
     total = sum(weights.values())
-    winners: dict[str, tuple[float, Passage, float]] = {}
-    for i, passage in enumerate(passages):
-        path = passage.item.note.path
-        body = _words(passage.text)
-        overlap = terms & (body | labels[path])
+    ranked = []
+    for i, text in enumerate(texts):
+        body = _words(text)
+        overlap = terms & (body | labels[i])
         coverage = sum(weights[t] for t in sorted(overlap)) / total
         cosine = max(0.0, min(1.0, vectors[i])) if vectors is not None else 0.0
         partial = vectors is not None and len(terms) == 2 and len(overlap) == 1
@@ -277,18 +284,65 @@ def ask(vault: Vault, request: Question, *, allowed: set[str] | None = None) -> 
             continue
         if coverage < 0.35 and cosine < 0.35 and i not in supported:
             continue
+        # A title or a project label alone is not evidence of a first mention.
+        if request.order == "first" and not (terms & body) and cosine < 0.35 and i not in supported:
+            continue
         score = coverage + 0.35 * len(terms & body) / len(terms) + 0.8 * cosine
-        if query in passage.text.casefold():
+        if query in text.casefold():
             score += 0.4
-        if path not in winners or score > winners[path][0]:
-            winners[path] = score, passage, cosine
-    ranked = sorted(winners.values(), key=lambda x: (-x[0], -x[1].item.mtime, x[1].item.note.path))
-    results = [
-        {**p.cite(), "score": round(score, 5), "similarity": round(cosine, 5)}
-        for score, p, cosine in ranked[: request.limit]
-    ]
+        ranked.append((i, round(score, 5), round(cosine, 5)))
+    return ("hybrid" if vectors is not None else "keyword"), ranked
+
+
+def ordered(rows: list[dict[str, Any]], request: Question) -> list[dict[str, Any]]:
+    # A day-only note cannot resolve a tie with a timestamp on the same day.
+    rows.sort(key=lambda row: -row["score"])
+    if request.order == "first":
+        rows.sort(key=lambda row: row["date"] or "9999-12-31")
+    return rows[: request.limit]
+
+
+def ask(
+    vault: Vault,
+    request: Question,
+    *,
+    allowed: set[str] | None = None,
+    include_archive: bool = False,
+    period: tuple[date | None, date | None] = (None, None),
+) -> dict[str, object]:
+    """Rank passages with traceable sources. Only the local dashboard can opt into originals."""
+    terms = _words(request.query)
+    if not terms:
+        raise MemoryFormatError("Include a topic or keyword in the question.")
+    entries = _snapshot(vault, request)
+    if allowed is not None:
+        entries = [entry for entry in entries if entry.note.path in allowed]
+    passages = [p for entry in entries for p in _passages(entry)]
+    frequency: Counter[str] = Counter()
+    labels: dict[str, set[str]] = {}
+    for entry in entries:
+        label = " ".join([entry.title, entry.project or "", *entry.note.metadata.tags])
+        labels[entry.note.path] = _words(label)
+        frequency.update(terms & (_words(entry.note.content) | labels[entry.note.path]))
+    weights = {t: 1 + math.log((len(entries) + 1) / (frequency[t] + 1)) for t in terms}
+    mode, matches = rank_texts(
+        request, [p.text for p in passages], [labels[p.item.note.path] for p in passages], weights
+    )
+    winners: dict[str, dict[str, Any]] = {}
+    for index, score, cosine in matches:
+        p = passages[index]
+        path = p.item.note.path
+        if path not in winners or (request.order != "first" and score > winners[path]["score"]):
+            winners[path] = {**p.cite(), "score": score, "similarity": cosine}
+    rows = list(winners.values())
+    if include_archive:
+        from .originals import find
+
+        rows.extend(find(vault, request, weights, period))
+    results = ordered(rows, request)
     return {
-        "mode": "hybrid" if vectors is not None else "keyword",
+        "mode": mode,
+        "order": request.order,
         "status": "sources_found" if results else "no_evidence",
         "answer": "\n".join(f"[{n}] {r['excerpt']}" for n, r in enumerate(results, 1)) or None,
         "sources": results,

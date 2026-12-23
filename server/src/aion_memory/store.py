@@ -83,6 +83,7 @@ class Vault:
         self.root = root.expanduser().resolve(strict=True)
         if not self.root.is_dir():
             raise ValueError("OBSIDIAN_VAULT_PATH must point to a directory.")
+        self._writer = FileLock(str(self.root / ".aion.lock"), timeout=10)
         for kind in FOLDERS:
             self._folder(kind)
 
@@ -144,7 +145,7 @@ class Vault:
             _validate_entry(lock)
         except FileNotFoundError:
             pass
-        return FileLock(str(lock), timeout=10)
+        return self._writer
 
     def save_memory(
         self,

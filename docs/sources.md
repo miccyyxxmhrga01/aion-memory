@@ -6,6 +6,8 @@ Each vault path has its own database under `%LOCALAPPDATA%\Aion\sources` on Wind
 
 ## Read and manage
 
+For semantic search across notes and archived messages, use **Ask Aion → Include archived sources**. See [discovery](discovery.md) for date handling and [evidence review](organize.md#review-evidence) for creating a cited memory or reviewing an update. Searching alone never promotes a source to a shared note.
+
 - Search the archive by words, names, dates and source, then choose a speaker. Terms match within a single message and its metadata. Select a result to open its place in the conversation. Replies with a known parent have a **Parent** link. Copy a turn link to reopen it in the same local dashboard and vault. The host and port must still be valid. Only use those links locally.
 - Dates supplied in exports appear beside their messages. Numeric WhatsApp dates remain in the original locale. If no original date exists, the archive shows import time for the thread. Live turns use local receipt time. Dates are descriptive, with no independent verification.
 - **Exclude** erases the selected conversation or document and blocks subsequent updates to that item in its import. A small record of the exclusion remains. **Manage → Allow again** permits a future update or reimport. This does not restore erased text.

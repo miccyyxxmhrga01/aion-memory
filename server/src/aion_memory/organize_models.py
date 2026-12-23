@@ -19,6 +19,7 @@ _SKIP = _GENERIC | {
     "handoff",
     "import",
     "imported",
+    "reviewed-import",
     "idea",
     "belief",
     "core",

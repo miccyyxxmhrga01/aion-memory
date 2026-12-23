@@ -30,11 +30,12 @@ type Turn = {
   pos: number;
 };
 type Page = Thread & { offset: number; turns: Turn[] };
-type Selection = { id: string; turn?: string; offset?: number };
+type Selection = { id: string; turn?: string; line?: number; offset?: number };
 type Result = { id?: string; changed?: number; skipped?: number };
 type Props = {
   initialId?: string;
   initialTurn?: string;
+  initialLine?: number;
   active: boolean;
   onChange: () => void;
   capture?: ReactNode;
@@ -233,7 +234,7 @@ function Pager({ offset, more, change }: { offset: number; more: boolean; change
   );
 }
 
-export function SourcesView({ initialId, initialTurn, active, onChange, capture }: Props) {
+export function SourcesView({ initialId, initialTurn, initialLine, active, onChange, capture }: Props) {
   const [tab, setTab] = useState('Archive');
   const [index, setIndex] = useState<Index>({ batches: [], excluded: [], sources: [] });
   const [filters, setFilters] = useState({ query: '', role: '', source: '', offset: 0 });
@@ -263,9 +264,9 @@ export function SourcesView({ initialId, initialTurn, active, onChange, capture 
       setNotice('');
       setError('');
       setTab('Archive');
-      select({ id: initialId, turn: initialTurn });
+      select({ id: initialId, turn: initialTurn, line: initialLine });
     }
-  }, [active, initialId, initialTurn]);
+  }, [active, initialId, initialTurn, initialLine]);
 
   useEffect(() => {
     let stopped = false;
@@ -326,13 +327,17 @@ export function SourcesView({ initialId, initialTurn, active, onChange, capture 
       return;
     }
     let stopped = false;
-    void local<Page>('read', selected)
+    const { line, ...request } = selected;
+    void local<Page>('read', request)
       .then((result) => {
         if (stopped) return;
         setPage(result);
         requestAnimationFrame(() => {
           const target = document.getElementById('src-' + (selected.turn || result.turns[0]?.turn));
-          if (target) target.parentElement!.scrollTop = target.offsetTop - 8;
+          if (stopped || !target) return;
+          const anchor = (line && target.querySelector('mark')) || target;
+          const scroller = target.parentElement!;
+          scroller.scrollTop += anchor.getBoundingClientRect().top - scroller.getBoundingClientRect().top - 16;
         });
       })
       .catch((e) => {
@@ -611,7 +616,13 @@ export function SourcesView({ initialId, initialTurn, active, onChange, capture 
                             <Link2 size={15} />
                           </button>
                         </div>
-                        <div className="src-text">{t.text}</div>
+                        <div className="src-text">
+                          {selected?.turn === t.turn && selected.line
+                            ? t.text.split(/\r\n|\r|\n/).map((line, i) => (
+                                <span key={i}>{i > 0 && '\n'}{i + 1 === selected.line ? <mark>{line}</mark> : line}</span>
+                              ))
+                            : t.text}
+                        </div>
                       </div>
                     ))}
                   </div>

@@ -14,7 +14,7 @@ from typing import Any, Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
 
-from . import project_files
+from . import organize_tools, project_files
 from .knowledge import Entry, _entries
 from .notes import MemoryFormatError, tag_name
 from .organize_models import classify, topic_tags
@@ -74,9 +74,10 @@ class Review(Label):
     note: str
     outcome: Literal["accept", "reject", "current"]
     day: date
+    prior_placement: str = ""
 
 
-class State(Strict):
+class State(organize_tools.Tools):
     settings: Settings = Field(default_factory=Settings)
     reviews: dict[str, Review] = Field(default_factory=dict)
 
@@ -181,6 +182,7 @@ def _build(
 ) -> dict[str, Any]:
     settings = state.settings
     keys = [_key(e.note.path, e.note.markdown) for e in entries]
+    identities = [_key(e.note.path, e.note.metadata.id) for e in entries]
     by_note: dict[str, list[tuple[str, Review]]] = defaultdict(list)
     for ident, review in state.reviews.items():
         by_note[review.note].append((ident, review))
@@ -252,7 +254,9 @@ def _build(
                 folder = folder or rule.folder
             else:
                 proposals.append((rule, reason, None))
-        folder = reviewed_folder or folder or _default_folder(entry, project)
+        default_folder = reviewed_folder or folder or _default_folder(entry, project)
+        folder = state.placements.get(identities[i], default_folder)
+        automatic_tags = sorted(set(tags) - set(note.metadata.tags) - set(reviewed_tags))
         tags = list(dict.fromkeys([*tags, *reviewed_tags]))
         if i in model.neighbors:
             j, tag, score = model.neighbors[i]
@@ -291,6 +295,8 @@ def _build(
                 "tags": tags,
                 "folder": folder,
                 "applied": applied,
+                "default_folder": default_folder,
+                "automatic_tags": automatic_tags,
                 "age": age,
                 "stale": _key(keys[i], "current") if stale else None,
             }
@@ -302,6 +308,9 @@ def _build(
 
     return {
         "expected": _key(os.path.normcase(vault.root), state.model_dump_json(), *keys),
+        **organize_tools.describe(
+            state, keys, {k: n["folder"] for k, n in zip(identities, notes, strict=True)}
+        ),
         "settings": settings.model_dump(),
         "available": model.available,
         "suggestions": suggestions,
@@ -370,11 +379,15 @@ def handle(vault: Vault, action: str, body: dict[str, Any]) -> dict[str, Any]:
         if action == "view" and not body:
             project_files.refresh(vault)
             return _build(vault, _load(vault), _entries(vault))
-        if action not in {"settings", "decision"}:
+        request: Configure | Decide | organize_tools.Operation
+        if action == "settings":
+            request = Configure.model_validate(body)
+        elif action == "decision":
+            request = Decide.model_validate(body)
+        elif action == "tools":
+            request = organize_tools.Operation.model_validate(body)
+        else:
             raise MemoryFormatError("Unknown organization request.")
-        request = (
-            Configure.model_validate(body) if action == "settings" else Decide.model_validate(body)
-        )
         with vault.write_lock():
             state = _load(vault)
             entries = _entries(vault)
@@ -384,8 +397,23 @@ def handle(vault: Vault, action: str, body: dict[str, Any]) -> dict[str, Any]:
             keys = [_key(e.note.path, e.note.markdown) for e in entries]
             if isinstance(request, Configure):
                 state.settings = request.settings
+            elif isinstance(request, organize_tools.Operation):
+                identities = [_key(e.note.path, e.note.metadata.id) for e in entries]
+                organize_tools.apply(
+                    state, request, view, keys, identities, _key(state.settings.model_dump_json())
+                )
             else:
+                prior = state.reviews.get(request.id)
                 _decision(request, view, state, keys)
+                if request.outcome == "accept" and state.reviews[request.id].folder:
+                    review = state.reviews[request.id]
+                    entry = entries[keys.index(review.note)]
+                    identity = _key(entry.note.path, entry.note.metadata.id)
+                    review.prior_placement = state.placements.pop(identity, "")
+                elif request.outcome == "undo" and prior and prior.prior_placement:
+                    entry = entries[keys.index(prior.note)]
+                    identity = _key(entry.note.path, entry.note.metadata.id)
+                    state.placements.setdefault(identity, prior.prior_placement)
             active = set(keys)
             state.reviews = {k: r for k, r in state.reviews.items() if r.note in active}
             result = _build(vault, state, entries)

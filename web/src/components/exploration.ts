@@ -16,7 +16,14 @@ export type Citation = {
   excerpt: string;
   line: number;
   project?: string;
-  modified: string;
+  modified?: string;
+  date?: string | null;
+  basis?: string;
+  source?: string;
+  turn?: string;
+  role?: string;
+  author?: string;
+  assistant?: string;
 };
 export type Original = { id: string; title: string; source: string; created: string };
 export type RecordItem = {

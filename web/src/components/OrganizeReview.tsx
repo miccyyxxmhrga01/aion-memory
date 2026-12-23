@@ -2,7 +2,10 @@ import { useState } from 'react';
 import { Check, Plus, SlidersHorizontal, Trash2, Undo2, X } from 'lucide-react';
 import type { Organizer, OrganizerSettings } from './OrganizeView';
 
+import { TagRuns, type RunTool } from './OrganizerTools';
+
 interface ReviewProps {
+  run: RunTool;
   data: Organizer;
   busy: boolean;
   open: (path: string, line?: number) => void;
@@ -13,12 +16,12 @@ function changes({ tags, folder }: { tags: string[]; folder: string }) {
   return [folder, ...tags.map((t) => '#' + t)].filter(Boolean).join('  ');
 }
 
-export function OrganizeReview({ data, busy, open, decide }: ReviewProps) {
+export function OrganizeReview({ data, busy, open, decide, run }: ReviewProps) {
   const stale = data.notes.filter((n) => n.stale).reverse();
   const [tab, select] = useState(
     data.suggestions.length ? 'Suggestions' : stale.length ? 'Stale' : 'Suggestions',
   );
-  const counts = { Suggestions: data.suggestions.length, Stale: stale.length, History: data.history.length };
+  const counts = { Suggestions: data.suggestions.length, Stale: stale.length, History: data.history.length, 'Tag runs': data.runs.length };
   const source = (note: Organizer['notes'][number]) => {
     const q = note.quote === null ? undefined : data.quotes[note.quote];
     return (
@@ -46,6 +49,7 @@ export function OrganizeReview({ data, busy, open, decide }: ReviewProps) {
         ))}
       </nav>
       <div className="org-scroll" key={tab} tabIndex={0}>
+        {tab === 'Tag runs' && <TagRuns data={data} busy={busy} open={open} run={run} />}
         {tab === 'Suggestions' && (
           <>
             <p className="org-muted">

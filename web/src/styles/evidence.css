@@ -1,0 +1,120 @@
+.evidence {
+  font-size: 14px;
+  line-height: 1.55;
+  color: var(--text-secondary);
+}
+.evidence h2,
+.evidence h3,
+.evidence label,
+.evidence b {
+  color: var(--text);
+}
+.evidence h2 {
+  font-size: 18px;
+}
+.evidence h3 {
+  font-size: 14px;
+  font-weight: 550;
+}
+.evidence [role='status'] button,
+.evidence-open {
+  color: var(--cyan);
+}
+.evidence-grid {
+  display: grid;
+  gap: clamp(16px, 3vw, 38px);
+  grid-template-columns: minmax(180px, 28%) minmax(0, 1fr);
+}
+.evidence .org-items {
+  display: block;
+  max-height: 48vh;
+}
+.evidence .org-items button span {
+  font: inherit;
+}
+.evidence small {
+  display: block;
+  font-size: 12px;
+  margin-bottom: 4px;
+  color: var(--text-secondary);
+}
+.evidence-pages,
+.evidence-log,
+.evidence-open {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  justify-content: space-between;
+  text-align: left;
+}
+.evidence-pages button {
+  width: auto;
+}
+.evidence form {
+  display: flex;
+  flex-direction: column;
+  align-self: start;
+  gap: 16px;
+  max-width: 760px;
+}
+.evidence-fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.evidence label {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.evidence label :is(input, textarea) {
+  min-width: 0;
+  width: 100%;
+}
+.evidence label textarea {
+  min-height: 80px;
+  resize: vertical;
+}
+.evidence-before {
+  border-left: 2px solid var(--amber);
+  padding-left: 12px;
+}
+.evidence-ref {
+  width: 100%;
+  text-align: left;
+  line-height: 1.55;
+  padding: 12px 0;
+  color: var(--text-secondary);
+  border-bottom: 1px solid var(--border);
+}
+.evidence-ref b {
+  font-weight: 500;
+}
+.evidence-ref:hover b {
+  color: var(--cyan);
+}
+.evidence .org-actions {
+  justify-content: flex-start;
+}
+.evidence details {
+  padding-top: 20px;
+  margin-top: 20px;
+  border-top: 1px solid var(--border);
+}
+.evidence summary {
+  cursor: pointer;
+}
+.src-text mark {
+  color: var(--text);
+  background: var(--cyan-soft);
+  border-bottom: 1px solid var(--cyan);
+}
+@media (max-width: 700px) {
+  .evidence-grid,
+  .evidence-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .evidence .org-items {
+    max-height: 140px;
+  }
+}

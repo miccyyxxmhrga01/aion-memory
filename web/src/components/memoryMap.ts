@@ -10,6 +10,7 @@ type Site = {
 };
 export type ProjectedMarker = { x: number; y: number; outgoing: string; incoming: string };
 type Branch = Site & {
+  home: Site;
   button: HTMLButtonElement;
   screen: Vector3;
   marker: ProjectedMarker;
@@ -62,7 +63,7 @@ function attachmentSites(threads: Thread[]) {
     'nerve',
   ];
   const slots: Site[][] = [[], []];
-  return (slot: number, source: boolean) => {
+  function choose(slot: number, source: boolean) {
     const series = slots[Number(source)];
     if (series[slot]) return series[slot];
     const region = source ? 'source' : order[slot % order.length];
@@ -88,11 +89,52 @@ function attachmentSites(threads: Thread[]) {
       });
     series.push(best);
     return best;
-  };
+  }
+  // Pick another sample on the same anatomical region, never a point between fibers.
+  function group(branches: Branch[]) {
+    const leaders = new Map<string, Site>();
+    // Spread group anchors across the anatomy, even with regularly spaced groups.
+    for (const { button, home } of branches) {
+      const id = button.dataset.cluster;
+      if (!id) continue;
+      const preferred = order[(Number(id) - 1) % order.length];
+      if (!leaders.has(id) || home.thread.region === preferred) leaders.set(id, home);
+    }
+    const occupied = new Set<Site>();
+    const gaps = new Map<Site, number>();
+    for (const branch of branches) {
+      const id = branch.button.dataset.cluster;
+      const anchor = id && leaders.get(id);
+      let site = branch.home;
+      if (anchor && anchor !== branch.home) {
+        const pool = pools[anchor.thread.region];
+        let best = Infinity;
+        for (const candidate of pool) {
+          if (occupied.has(candidate)) continue;
+          const separation = Math.min(candidate.gap, gaps.get(candidate) ?? Infinity);
+          if (!separation) continue;
+          const cost = anchor.tip.distanceToSquared(candidate.tip) + 450000 / (1 + separation);
+          if (cost < best) {
+            best = cost;
+            site = candidate;
+          }
+        }
+        occupied.add(site);
+        for (const candidate of pool) {
+          const dx = candidate.tip.x - site.tip.x,
+            dy = candidate.tip.y - site.tip.y;
+          gaps.set(candidate, Math.min(gaps.get(candidate) ?? Infinity, dx * dx + dy * dy));
+        }
+      }
+      Object.assign(branch, site);
+      branch.button.dataset.region = site.thread.region;
+    }
+  }
+  return { choose, group };
 }
 
 export function createMemoryMap(layer: HTMLElement, threads: Thread[]) {
-  const choose = attachmentSites(threads);
+  const { choose, group } = attachmentSites(threads);
   const live = new Map<HTMLButtonElement, Branch>();
   let initial = true;
   let branches: Branch[] = [],
@@ -102,7 +144,7 @@ export function createMemoryMap(layer: HTMLElement, threads: Thread[]) {
   function illuminate() {
     active.clear();
     for (const { button, thread } of branches) {
-      if (button.matches('[data-preview], [data-linked], [data-match]')) active.add(thread);
+      if (button.matches('[data-preview], [data-linked], [data-match], [data-peer]')) active.add(thread);
     }
   }
   function sync() {
@@ -125,6 +167,7 @@ export function createMemoryMap(layer: HTMLElement, threads: Thread[]) {
       const marker = { x: 0, y: 0, outgoing: '', incoming: '' };
       const branch = {
         ...site,
+        home: site,
         button,
         slot,
         source,
@@ -135,6 +178,7 @@ export function createMemoryMap(layer: HTMLElement, threads: Thread[]) {
       live.set(button, branch);
       return branch;
     });
+    group(branches);
     points = branches.map((branch) => branch.marker);
     initial = false;
     illuminate();
@@ -156,7 +200,8 @@ export function createMemoryMap(layer: HTMLElement, threads: Thread[]) {
       project(tip, screen);
       const x = screen.x,
         y = screen.y;
-      const color = colors[source ? 4 : thread.color];
+      const cluster = button.dataset.cluster;
+      const color = colors[cluster ? (Number(cluster) - 1) % colors.length : source ? 4 : thread.color];
       if (button.style.getPropertyValue('--light') !== color) button.style.setProperty('--light', color);
       button.style.transform = `translate3d(${x.toFixed(2)}px, ${y.toFixed(2)}px, 0) scale(var(--inverse))`;
       button.style.zIndex = String(branch === held ? 950 : Math.round(400 + screen.z));

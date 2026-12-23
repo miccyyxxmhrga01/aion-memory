@@ -1,5 +1,6 @@
-import { useLayoutEffect, useMemo, useRef, type CSSProperties } from 'react';
-import { Minus, Plus, Scan } from 'lucide-react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { Group, Minus, Plus, Scan } from 'lucide-react';
+import { post } from './exploration';
 import type { MemoryNode } from '../types';
 import type { BrainPalette } from './cortexGlow';
 import { createCortexScene } from './cortexScene';
@@ -25,6 +26,54 @@ export function Cortex3D({ paused, nodes, palette, highlights, target, onLocated
   const links = useRef<ReturnType<typeof bindMemoryLinks>>();
   const moved = useRef(false);
   const preview = useRef<HTMLButtonElement | null>(null);
+  const [grouped, setGrouped] = useState(false);
+  const [clusterStatus, setClusterStatus] = useState('');
+  const [clusters, setClusters] = useState(new Map<string, { id: number; name: string }>());
+  const groupKey = useMemo(
+    () => (grouped ? JSON.stringify(nodes.filter((node) => !node.path.startsWith('source:'))) : ''),
+    [nodes, grouped],
+  );
+  useEffect(() => {
+    if (!grouped) {
+      setClusters(new Map());
+      setClusterStatus('');
+      return;
+    }
+    const controller = new AbortController();
+    setClusterStatus('Grouping…');
+    post<{ mode: string; groups: { label: string; paths: string[] }[] }>(
+      'explore/clusters',
+      {},
+      controller.signal,
+    )
+      .then(({ groups, mode }) => {
+        if (controller.signal.aborted) return;
+        const next = new Map<string, { id: number; name: string }>();
+        groups.forEach((group, i) =>
+          group.paths.forEach((path) =>
+            next.set(path, {
+              id: i + 1,
+              name: group.label + ' · ' + group.paths.length + ' notes',
+            }),
+          ),
+        );
+        setClusters(next);
+        setClusterStatus(
+          groups.length
+            ? groups.length +
+                (groups.length === 1 ? ' group' : ' groups') +
+                (mode === 'keyword' ? ' · keywords' : '')
+            : 'No related notes',
+        );
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) {
+          setClusters(new Map());
+          setClusterStatus('Grouping unavailable');
+        }
+      });
+    return () => controller.abort();
+  }, [grouped, groupKey]);
   const ranks = useMemo(() => new Map(highlights?.map((path, index) => [path, index + 1])), [highlights]);
   const selection = useMemo(
     () => JSON.stringify(nodes.filter((node) => ranks.has(node.path)).map((node) => node.path)),
@@ -42,6 +91,10 @@ export function Cortex3D({ paused, nodes, palette, highlights, target, onLocated
     preview.current?.removeAttribute('data-preview');
     preview.current = button;
     button?.setAttribute('data-preview', '');
+    const group = button?.dataset.cluster;
+    layer.current
+      ?.querySelectorAll<HTMLButtonElement>('button[data-cluster],button[data-peer]')
+      .forEach((node) => node.toggleAttribute('data-peer', !!group && node.dataset.cluster === group));
     links.current?.highlight(button);
     scene.current?.illuminate();
   }
@@ -81,7 +134,7 @@ export function Cortex3D({ paused, nodes, palette, highlights, target, onLocated
     links.current = bindMemoryLinks(layer.current);
     links.current.highlight(preview.current);
     scene.current?.sync();
-  }, [nodes, selection]);
+  }, [nodes, selection, clusters]);
 
   useLayoutEffect(() => scene.current?.configure(palette, paused), [palette, paused]);
 
@@ -209,6 +262,7 @@ export function Cortex3D({ paused, nodes, palette, highlights, target, onLocated
             >
               <MemoryLinks nodes={nodes} />
               {nodes.map(({ path, title }) => {
+                const cluster = clusters.get(path);
                 const source = path.startsWith('source:');
                 const rank = ranks.get(path);
                 return (
@@ -218,6 +272,8 @@ export function Cortex3D({ paused, nodes, palette, highlights, target, onLocated
                     className="memory-node"
                     data-thread={source || undefined}
                     data-match={rank}
+                    data-cluster={cluster?.id}
+                    aria-description={cluster?.name}
                     aria-label={`${rank ? `Match ${rank}, ` : ''}${source ? 'Original, ' : ''}${title}`}
                     aria-haspopup={source ? undefined : 'dialog'}
                     onPointerEnter={(e) => {
@@ -246,6 +302,7 @@ export function Cortex3D({ paused, nodes, palette, highlights, target, onLocated
                       {rank && <strong>#{rank} </strong>}
                       {source && 'Original · '}
                       {title}
+                      {cluster && <small className="topic-name">{cluster.name}</small>}
                     </span>
                     {rank && ranks.size <= 12 && (
                       <b className="match-rank" aria-hidden="true">
@@ -259,7 +316,24 @@ export function Cortex3D({ paused, nodes, palette, highlights, target, onLocated
           </div>
         </div>
       </div>
-      <div className="map-controls" role="group" aria-label="Map zoom">
+      <div className="map-controls" role="group" aria-label="Map controls">
+        {grouped && (
+          <span className="cluster-status" role="status">
+            {clusterStatus}
+          </span>
+        )}
+        <button
+          type="button"
+          title="Group related notes"
+          aria-label="Group related notes"
+          aria-pressed={grouped}
+          onClick={() => {
+            showTitle(null);
+            setGrouped(!grouped);
+          }}
+        >
+          <Group size={16} />
+        </button>
         <button
           type="button"
           aria-label="Zoom out"

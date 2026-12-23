@@ -135,6 +135,31 @@
 .cortex-map .map-controls:focus-within {
   opacity: 1;
 }
+.cortex-map .map-controls button[aria-pressed="true"] {
+  color: var(--cyan);
+  background: var(--cyan-soft);
+}
+.cluster-status, .topic-name {
+  font-size: 12px;
+  color: var(--cyan);
+}
+.topic-name {
+  display: block;
+  margin-top: 3px;
+}
+.cluster-status {
+  position: absolute;
+  right: 6px;
+  bottom: 100%;
+  white-space: nowrap;
+}
+.memory-layer:has([data-peer]) .memory-node:not([data-peer], [data-match]) {
+  opacity: 0.3;
+}
+.memory-node[data-peer]::after {
+  border-color: var(--cyan);
+  opacity: 1;
+}
 @media (hover: hover) {
   .cortex-map .map-controls:hover {
     opacity: 1;

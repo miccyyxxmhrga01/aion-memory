@@ -132,6 +132,11 @@
   color: var(--text-secondary);
   font-size: 12px;
 }
+.lens-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 20px;
+}
 .lens .lens-check {
   display: flex;
   align-items: center;

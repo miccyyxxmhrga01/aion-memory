@@ -9,7 +9,6 @@ import {
   type Axis,
   type Citation,
   type Insights,
-  type Original,
   type Panel,
   type RecordItem,
   type Scope,
@@ -23,16 +22,12 @@ type Props = {
   askRequest: number;
   active: boolean;
 };
-type Hit = Original & { snippet: string; turn: string; role: string };
-type Answer = { mode: string; sources: Citation[] };
-type Results = { text: string; answer: Answer; archive: Hit[] };
+type Answer = { mode: string; order: 'first' | 'relevance'; sources: Citation[] };
+type Results = { text: string; answer: Answer };
 const defaults: Scope = { axis: 'project', value: '', since: '', until: '', moment: 'created' };
 const examples = ['Show my timeline this month', 'Compare topic waves', 'Chart projects by month'];
 const msg = (e: unknown) => (e instanceof Error ? e.message : 'Could not open this view.');
-const paths = (result: Results) => [
-  ...result.answer.sources.map((v) => v.path),
-  ...result.archive.map((v) => 'source:' + v.id),
-];
+const paths = (result: Results) => Array.from(new Set(result.answer.sources.map((v) => v.path)));
 const title = (item: RecordItem) => [item.project, item.assistant, item.kind].filter(Boolean).join(' · ');
 
 export function ExploreView({ onOpen, onMap, navigate, active, askRequest }: Props) {
@@ -44,6 +39,7 @@ export function ExploreView({ onOpen, onMap, navigate, active, askRequest }: Pro
   const [column, setColumn] = useState<Axis>('month');
   const [form, setForm] = useState('Table');
   const [query, setQuery] = useState('');
+  const [first, setFirst] = useState(false);
   const [archive, setArchive] = useState(false);
   const [results, setResults] = useState<Results>();
   const [failure, setFailure] = useState('');
@@ -157,16 +153,17 @@ export function ExploreView({ onOpen, onMap, navigate, active, askRequest }: Pro
     }
     setBusy(true);
     try {
-      const [answer, hits] = await Promise.all([
-        post<Answer>('explore/ask', {
-          query: term,
-          limit: 12,
-          ...(scoped.length === items.length ? {} : { paths: scoped.map((i) => i.path) }),
-        }),
-        archive ? post<Hit[]>('explore/archive', { query: term }) : Promise.resolve([]),
-      ]);
+      const answer = await post<Answer>('explore/ask', {
+        query: term,
+        limit: 12,
+        order: first ? 'first' : 'relevance',
+        include_archive: archive,
+        source_since: next.since || null,
+        source_until: next.until || null,
+        ...(scoped.length === items.length ? {} : { paths: scoped.map((i) => i.path) }),
+      });
       if (id !== ticket.current) return;
-      const data = { text: term, answer, archive: hits };
+      const data = { text: term, answer };
       setResults(data);
       if (action.map && paths(data).length) onMap(paths(data));
     } catch (e) {
@@ -206,13 +203,22 @@ export function ExploreView({ onOpen, onMap, navigate, active, askRequest }: Pro
       <button
         className="lens-cite"
         key={v.path + '-' + v.line + '-' + i}
-        onClick={() => onOpen(v.path, v.line)}
+        onClick={() => onOpen(v.path, v.line, v.turn)}
       >
         <span>{i + 1}</span>
         <span>
           <b>{v.title}</b>{' '}
           <small>
-            Line {v.line} · {v.modified}
+            {[
+              v.source,
+              v.role,
+              v.author || v.assistant,
+              'Line ' + v.line,
+              v.basis,
+              v.date?.slice(0, 10) ?? v.modified,
+            ]
+              .filter(Boolean)
+              .join(' · ')}
           </small>
           <span>{v.excerpt}</span>
         </span>
@@ -308,7 +314,14 @@ export function ExploreView({ onOpen, onMap, navigate, active, askRequest }: Pro
               ))}
             </select>
           </label>
-          <button className="btn" onClick={() => filter(defaults)}>
+          <button
+            className="btn"
+            onClick={() => {
+              setFirst(false);
+              setArchive(false);
+              filter(defaults);
+            }}
+          >
             Reset
           </button>
           <small>
@@ -316,17 +329,30 @@ export function ExploreView({ onOpen, onMap, navigate, active, askRequest }: Pro
           </small>
         </div>
         {panel === 'ask' && (
-          <label className="lens-check">
-            <input
-              type="checkbox"
-              checked={archive}
-              onChange={(e) => {
-                setArchive(e.target.checked);
-                filter({});
-              }}
-            />
-            Also search all archived sources by keyword
-          </label>
+          <div className="lens-options">
+            <label className="lens-check">
+              <input
+                type="checkbox"
+                checked={archive}
+                onChange={(e) => {
+                  setArchive(e.target.checked);
+                  filter({});
+                }}
+              />
+              Include archived sources
+            </label>
+            <label className="lens-check">
+              <input
+                type="checkbox"
+                checked={first}
+                onChange={(e) => {
+                  setFirst(e.target.checked);
+                  filter({});
+                }}
+              />
+              First mention
+            </label>
+          </div>
         )}
         {failure && (
           <p role="alert">
@@ -382,24 +408,14 @@ export function ExploreView({ onOpen, onMap, navigate, active, askRequest }: Pro
                     {!paths(results).length && (
                       <p>No matching evidence. Try a different phrase or clear your filters.</p>
                     )}
+                    {results.answer.order === 'first' && results.answer.sources.length > 0 && (
+                      <p>
+                        {results.answer.sources[0].date
+                          ? 'Earliest dated match first. Undated passages appear last.'
+                          : 'No dates are available to establish a first mention.'}
+                      </p>
+                    )}
                     {citations(results.answer.sources)}
-                    {results.archive.map((v, i) => (
-                      <button
-                        className="lens-cite"
-                        key={v.id}
-                        onClick={() => onOpen('source:' + v.id, undefined, v.turn)}
-                      >
-                        <span>{results.answer.sources.length + i + 1}</span>
-                        <span>
-                          <b>{v.title}</b>{' '}
-                          <small>
-                            {v.source} · {v.role}
-                          </small>
-                          <span>{v.snippet}</span>
-                        </span>
-                        <ArrowUpRight size={16} />
-                      </button>
-                    ))}
                   </>
                 ) : (
                   <div className="lens-start">

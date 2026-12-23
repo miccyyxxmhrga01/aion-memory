@@ -1,6 +1,12 @@
 # Aion discovery and desktop data controls
 
-Open **Ask Aion** at the bottom of Home. Ask a question to find original passages and open a citation at its line. Use **Show on brain** to locate matches together. If you include archived sources, their keyword search covers the whole local archive. The date and label filters apply to notes.
+Open **Ask Aion** at the bottom of Home. Use **Include archived sources** to rank saved notes, imported conversations and file passages together. Select a citation to open the exact note line or highlighted line within the original message. **Show on brain** highlights each matching note or source once.
+
+With the [optional local model](../README.md#local-discovery), “car wheels” can retrieve a passage about an automobile needing new tires. Without it, Aion matches keywords. Date filters apply to notes and dated messages. Project, tag and other note filters apply only to notes. The archive search includes all non-excluded sources in the selected vault.
+
+Choose **First mention** or ask “When did we first discuss Atlas?” to sort by the earliest recorded evidence. Aion uses the note creation day, original message timestamp or live receipt time shown beside the result. Imported material with no parseable date comes last and is omitted from date ranges. A date on a note describes the file, so an edited passage may be newer. A match can be a paraphrase. Check the cited wording before attributing an idea.
+
+On Home, **Group related notes** uses local similarity, recurring words and tags to place related notes near one another. Hover or focus a grouped note to see its label and peers. Source markers stay on the nerves. Turning the control off restores the usual positions. No Markdown or permanent links change.
 
 Try “Show my timeline this month”, “Compare topic waves”, “Chart projects by month” or “Show notes about a launch on the brain”. A local command parser switches views and applies filters. Use **Search as text** to look for the literal phrase. The timeline can use creation or last edit dates. Each chart cell or wave point opens the contributing notes. In a note, review related entries before adding a link.
 
@@ -22,7 +28,9 @@ Long lines use overlapping excerpts of up to 400 characters. Aion keeps words in
 
 Search filters include original tags and currently active [organizer tags](organize.md). Undoing a review removes its labels from future results. Each vault keeps a bounded in-memory index of parsed notes. Aion checks current file contents before reuse, including for edits that preserve timestamps. Closing the worker clears the index.
 
-A query returns up to 25 numbered excerpts, one per note. Each source includes its title, vault-relative path, one-based Markdown line, excerpt and ranking score. Use the source to verify what the note says. Scores indicate relevance, not confidence in the truth of a claim. An empty match returns `status: "no_evidence"`, a null answer and an empty source list.
+A query returns up to 25 numbered excerpts, one per note or archived message. Note results include title, vault-relative path, one-based Markdown line, excerpt and ranking score. Use a score to compare relevance and open the passage to verify the claim. An empty match returns `status: "no_evidence"`, a null answer and an empty source list.
+
+Both Ask interfaces accept `"order":"first"`. Only the local dashboard route `POST /api/explore/ask` accepts `"include_archive":true`, `source_since` and `source_until`. Original hits include `source:<id>` in the path, turn ID, role, available author, date basis and line within the turn. The dashboard also uses `POST /api/explore/clusters` to get related note groups.
 
 **Related memories** separates authored outgoing links and backlinks from suggested neighbors. Suggestions include the reasons for the match. Connections can come from a common project, tags, repeated terms or similar meaning. The operation never inserts links into Markdown.
 

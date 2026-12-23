@@ -238,7 +238,8 @@ def _review(note: Note) -> CaptureResult:
 
 
 def capture(
-    vault: SharedVault, item: Candidate, *, extra_tags: tuple[str, ...] = ()
+    vault: SharedVault, item: Candidate, *, extra_tags: tuple[str, ...] = (),
+    evidence: tuple[str, ...] = (),
 ) -> CaptureResult:
     """Check and commit in the same writer lock, including across assistant processes."""
     with vault.write_lock():
@@ -327,6 +328,13 @@ def capture(
         elif item.previous_fact:
             return CaptureResult(status="review", reason="the previous note was not found")
 
+        if evidence:
+            if previous or not all(
+                re.fullmatch(r"\[Source · line \d+\]\(#sources/[a-f0-9]{32}/[a-f0-9]{32}/\d+\)", ref)
+                for ref in evidence
+            ):
+                raise MemoryFormatError("Invalid source reference.")
+            content += "\n\n" + "\n".join(evidence)
         result = vault.save_memory(
             previous.title if previous else item.title,
             content,

@@ -49,7 +49,7 @@ export function App() {
   });
   const [theme,setTheme]=useState(()=>localStorage.getItem('aion.theme')||'night');
   const [askRequest,setAskRequest]=useState(0);
-  const [source,setSource]=useState<{id:string;turn?:string}>();
+  const [source,setSource]=useState<{id:string;turn?:string;line?:number}>();
   const [sourceNodes,setSourceNodes]=useState<MemoryNode[]>([]);
   const [line,setLine]=useState<number>();
   const mapNodes=useMemo(()=>[...nodes,...sourceNodes],[nodes,sourceNodes]);
@@ -80,8 +80,8 @@ export function App() {
 
   useEffect(()=>{
     const route=()=>{
-      const m=window.location.hash.match(/^#sources\/([a-f0-9]+)(?:\/([a-f0-9]+))?$/);
-      if(m){setSource({id:m[1],turn:m[2]});setActiveView('sources');}
+      const m=window.location.hash.match(/^#sources\/([a-f0-9]+)(?:\/([a-f0-9]+)(?:\/(\d+))?)?$/);
+      if(m){setDrawerOpen(false);setSource({id:m[1],turn:m[2],line:m[3]?Number(m[3]):undefined});setActiveView('sources');}
     };
     route();window.addEventListener('hashchange',route);
     return ()=>window.removeEventListener('hashchange',route);
@@ -378,7 +378,8 @@ export function App() {
   const handleOpenNote = async (path: string, lineNumber?:number, turn?:string) => {
     if (switchingVault) return;
     if(path.startsWith('source:')){
-      setSource({id:path.slice(7),turn});
+      setDrawerOpen(false);
+      setSource({id:path.slice(7),turn,line:lineNumber});
       setActiveView('sources');
       return;
     }
@@ -531,8 +532,8 @@ export function App() {
           <ExploreView key={'explore'+status.vault_path} active={activeView==='explore'} askRequest={askRequest}
             onOpen={handleOpenNote} onMap={paths=>{setHighlights(paths);setMapTarget(null);setActiveView('home');}}
             navigate={setActiveView}/>
-          {activeView==='organize' && <OrganizeView key={'organize'+status.vault_path} onOpenNote={handleOpenNote}/>}
-          <SourcesView key={'source'+status.vault_path} initialId={source?.id} initialTurn={source?.turn}
+          {activeView==='organize' && <OrganizeView key={'organize'+status.vault_path} onChange={()=>void loadWorkspaceData()} onOpenNote={handleOpenNote}/>}
+          <SourcesView key={'source'+status.vault_path} initialId={source?.id} initialTurn={source?.turn} initialLine={source?.line}
             onChange={refreshOriginals} active={activeView==='sources'} capture={<LiveCapture onChange={refreshOriginals}/>}/>
         </>}
         {activeView==='home' && !!highlights.length && <div className="lens-home">
