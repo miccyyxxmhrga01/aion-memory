@@ -4,22 +4,18 @@
 
 # Aion Memory
 
-**One Markdown memory for your AI assistants, with a 3D map and answers you can trace to the source.**
+**Share Markdown notes across AI assistants and explore their connections in 3D.**
 
-[![version](https://img.shields.io/badge/version-v1.0.0-38bdf8?style=flat-square&labelColor=0f172a)](server/pyproject.toml)
-[![python](https://img.shields.io/badge/python-3.11%2B-3b82f6?style=flat-square&logo=python&logoColor=white&labelColor=0f172a)](server/pyproject.toml)
-[![react](https://img.shields.io/badge/react-18.3-0ea5e9?style=flat-square&logo=react&logoColor=white&labelColor=0f172a)](web/package.json)
-[![three.js](https://img.shields.io/badge/three.js-0.170-8b5cf6?style=flat-square&logo=threedotjs&logoColor=white&labelColor=0f172a)](web/package.json)
-[![mcp](https://img.shields.io/badge/MCP-stdio%202.3-a855f7?style=flat-square&labelColor=0f172a)](server/src/aion_memory/__main__.py)
-[![obsidian](https://img.shields.io/badge/Obsidian-Vault%20%2B%20Plugin-7c3aed?style=flat-square&logo=obsidian&logoColor=white&labelColor=0f172a)](vault/00_System/Dashboard.md)
-<br />
-[![windows](https://img.shields.io/badge/Windows-x64%20WebView2-22d3ee?style=flat-square&labelColor=0f172a)](desktop/Aion.cs)
-[![agents](https://img.shields.io/badge/Agents-Codex%20%E2%86%94%20Antigravity%20%7C%20Claude%20%7C%20ChatGPT%20%7C%20Gemini-f59e0b?style=flat-square&labelColor=0f172a)](server/src/aion_memory/bridge.py)
-[![storage](https://img.shields.io/badge/Storage-Plain%20UTF--8%20Markdown-10b981?style=flat-square&logo=markdown&logoColor=white&labelColor=0f172a)](server/src/aion_memory/store.py)
+[**Download Aion Native for Windows x64 (MSI)**](https://github.com/miccyyxxmhrga01/aion-memory/releases/download/native-v0.1.0/Aion-Native-0.1.0-x64.msi)
+
+[Release notes for v0.1.0](https://github.com/miccyyxxmhrga01/aion-memory/releases/tag/native-v0.1.0) · [SHA-256 checksum](https://github.com/miccyyxxmhrga01/aion-memory/releases/download/native-v0.1.0/Aion-Native-0.1.0-x64.msi.sha256)
+
+[![Rust](https://img.shields.io/badge/Rust-eframe%20%2B%20wgpu-38bdf8?style=flat-square&labelColor=0f172a)](rust/aion-native/Cargo.toml)
+[![MCP](https://img.shields.io/badge/MCP-stdio-a855f7?style=flat-square&labelColor=0f172a)](rust/aion-core/src/mcp.rs)
 [![license](https://img.shields.io/badge/license-MIT-22c55e?style=flat-square&labelColor=0f172a)](LICENSE)
 [![security](https://img.shields.io/badge/Security-127.0.0.1%20Local--Only-1d4ed8?style=flat-square&labelColor=0f172a)](#security--local-boundaries)
 
-[Quick Start](#quick-start) · [Features](#features) · [Search](#local-discovery) · [Project files](#project-files) · [MCP tools](#mcp-tools) · [Auto-memory](#smart-auto-memory--output-tracking) · [Agent projects](#background-agent-projects-windows) · [Obsidian](#obsidian-vault-setup-optional) · [Verification](#verification)
+[Quick Start](#quick-start) · [Build Aion Native](#build-aion-native) · [Features](#features) · [Search](#local-discovery) · [Project files](#project-files) · [MCP tools](#mcp-tools) · [Auto-memory](#smart-auto-memory--output-tracking) · [Agent projects](#background-agent-projects-windows) · [Obsidian](#obsidian-vault-setup-optional) · [Verification](#verification)
 
 </div>
 
@@ -27,13 +23,44 @@
 
 **Aion Memory** lets Claude, ChatGPT, Codex, Antigravity and Gemini share project decisions, preferences and session handoffs through the Model Context Protocol (MCP). Your notes live in local UTF-8 Markdown files that you can open in Obsidian or any text editor.
 
-Ask **“What did we decide about startup?”** to find the relevant passages. Open a citation at its original line, follow related notes on the 3D map, or read the latest handoff in an automatically updated [project file](#project-files). Imported conversations and documents stay in a separate local [Sources archive](docs/sources.md).
-
-<p align="center">
-  <img src="docs/aion-threads.png" alt="Aion Memory — 3D Memory Map Dashboard Preview" width="100%" />
-</p>
+**Aion Native** renders the brain, spine and branching nerves in 3D with Rust and wgpu. Hover over a memory to see its connections light up along the nerve fibers. Home shows memory counts, activity and assistant contributions directly on the star field. Open **Memories** to browse notes or **Projects** to pick up a handoff.
 
 ## Quick Start
+
+### Aion Native for Windows x64
+
+1. [Download the Windows installer](https://github.com/miccyyxxmhrga01/aion-memory/releases/download/native-v0.1.0/Aion-Native-0.1.0-x64.msi) and run it. This release is unsigned, so Windows may show an unknown publisher warning.
+2. Open **Aion Native** from the Start menu. The MSI installs for your Windows account and includes the native app and MCP server. You can keep the earlier WebView2 app installed alongside it.
+3. Aion looks for your configured vault first. If you’re starting fresh, the Start menu shortcut opens an empty vault in `%LOCALAPPDATA%\Programs\Aion Native\vault`. Select **+ New memory** and save a note to see it on the map.
+
+To switch vaults, run this in PowerShell and select the folder containing `Memory Index.md`, `Memories` and `Sessions`, or choose a [starter vault](vault/).
+
+```powershell
+& "$env:LOCALAPPDATA\Programs\Aion Native\aion-native.exe" --choose-vault
+```
+
+To remove the app, uninstall **Aion Native** in Windows Settings under **Apps**. Your notes stay on disk.
+
+### Build Aion Native
+
+For development, use the Windows x64 MSVC Rust toolchain and Visual Studio C++ Build Tools. From the repository root, run these commands in PowerShell.
+
+```powershell
+cargo test --manifest-path rust/Cargo.toml --workspace --release --locked
+cargo run --manifest-path rust/Cargo.toml --release --locked -p aion-native -- --vault .\vault
+```
+
+To build the MSI and its checksum, pass the folder containing WiX 3.14.1’s `candle.exe` and `light.exe` to the [packaging script](rust/windows/build.ps1). It writes both files to `rust\target\installer`.
+
+```powershell
+.\rust\windows\build.ps1 -WixBin "C:\Path\To\WiX\bin"
+```
+
+## Web dashboard and WebView2 desktop app
+
+The following setup instructions and dashboard preview cover the Python and React edition. For the Rust app, use the [native quick start](#quick-start).
+
+![Web dashboard showing the 3D memory map](docs/aion-threads.png)
 
 ### Windows desktop app
 
@@ -116,6 +143,8 @@ The two release files go in `dist/`. The package includes no user vault or saved
 
 ## Features
 
+These controls and background services describe the web dashboard and WebView2 app. See [Aion Native](#quick-start) for the Windows MSI.
+
 - **Floating threads.** Pull a dot to move the entire network. The nearest threads follow first, then the rest catch up and settle on release. Drag the background to rotate at normal zoom, or to pan after zooming in. Pause floating motion in **Tools → Settings** or use the operating system’s reduced motion preference.
 - **Interactive 3D memory map.** A new memory lights up an existing thread and adds a selectable dot inside the brain or on the spinal cord or nerves. Nerve fibers remain visible even in an empty vault. Archived documents and conversations use diamond markers on nerve branches. Open a marker to read its source. The arrow keys turn the model. Double-click the background or press Home to reset.
 - **Memory links and search.** Connections follow direct links in note bodies, including Obsidian wikilinks such as `[[Night Atlas#Plan|the plan]]` and local Markdown links. Hover or tab to a node to highlight direct neighbors. The pulse travels out along the source fiber and in along the target fiber. Aion skips repeated references, overview pages, missing targets, ambiguous titles, and self-links. Jump straight to any search result with **Show on map** (`Shift+Enter`).
@@ -125,7 +154,7 @@ The two release files go in `dist/`. The package includes no user vault or saved
 - **[Organize](docs/organize.md)** maintains cited summaries in `Aion Projects/` and builds topic hubs. Open **Evidence** to review new memory suggestions and compare proposed updates with the existing text. Review tag accuracy under **Review → Tag runs**, or save, merge and restore virtual folders under **Folders → Layouts & merge**.
 - **[Sources](docs/sources.md)** searches imported conversations, files, Git history and online documents. Folder checks and live capture require setup. Sources stay separate from shared notes.
 - **1-Click Context Pack:** **Connect** compiles your profile, rules, high-priority core memories, active projects, and recent sessions into a ready-to-paste prompt for web AIs (ChatGPT, Gemini, Claude).
-- **Native Windows Desktop App & Auto-Start Runner:** Single-instance WebView2 + .NET Framework 4.8 desktop shell featuring the orbital **A** logo (`aion.svg` / `Aion.ico`) across the toolbar, loading screen, favicon, and Windows icon. Launching Aion Desktop automatically starts one independent queue runner from the bundled runtime.
+- **WebView2 desktop app and background runner.** Single-instance WebView2 + .NET Framework 4.8 desktop shell featuring the orbital **A** logo (`aion.svg` / `Aion.ico`) across the toolbar, loading screen, favicon, and Windows icon. Launching Aion Desktop automatically starts one independent queue runner from the bundled runtime.
 - **Local stdio MCP Bridge:** Exposes memory, Smart Auto-Memory, single-task delegation, and background team project tools over stdio in both standalone mode (`01_Core_Memory/`, `02_Episodic_Logs/`, `03_Entities/`) and shared multi-assistant `AI Memory` mode (`Memories/`, `Sessions/`, `Memory Index.md`).
 - **Optional Obsidian Integration:** Styled [Dashboard](vault/00_System/Dashboard.md), [Memory Desktop Canvas](vault/00_System/Memory_Desktop.canvas), [vault guide](vault/00_System/Guide.md), CSS snippet ([aion-desktop.css](vault/.obsidian/snippets/aion-desktop.css)), and bundled [aion-shared](vault/.obsidian/plugins/aion-shared/main.js) community plugin.
 
@@ -172,7 +201,15 @@ Connect both clients to the shared Aion server with their respective `AION_ASSIS
 
 ## Connecting AI Clients via MCP
 
-Generate a ready-to-merge MCP server JSON entry with [client_config.py](server/client_config.py):
+For **Aion Native**, configure your client to start the installed executable over stdio. This PowerShell example uses Codex with a shared vault. Replace the path and assistant name for your setup.
+
+```powershell
+& "$env:LOCALAPPDATA\Programs\Aion Native\aion-native.exe" --mcp --assistant Codex --vault "C:\Path\To\AI Memory"
+```
+
+Use the full executable path as the client’s command and pass each argument separately. The available tools depend on the vault type and assistant.
+
+For the **Python server**, generate a ready-to-merge MCP server JSON entry with [client_config.py](server/client_config.py):
 
 ```powershell
 # Standalone starter vault
@@ -251,10 +288,10 @@ Omit `project` or `tag` to broaden the search. Each result quotes a passage and 
 
 ### Enable search by meaning
 
-The Windows app includes the inference runtime. Choose **one** command below to install or repair the optional [Potion 8M model](https://huggingface.co/minishlab/potion-base-8M). Setup verifies the downloaded files. Searches run locally and fall back to keyword mode if the model is unavailable. Check the response’s `mode` field to see which method ran.
+The WebView2 app includes the Python inference runtime. Choose **one** command below to install or repair the optional [Potion 8M model](https://huggingface.co/minishlab/potion-base-8M). Setup verifies the downloaded files. Searches run locally and fall back to keyword mode if the model is unavailable. Check the response’s `mode` field to see which method ran.
 
 ```powershell
-# Installed Windows app
+# Installed WebView2 app
 & "$env:LOCALAPPDATA\Programs\Aion\runtime\python.exe" -m aion_memory.embeddings
 
 # Windows source checkout
@@ -379,6 +416,10 @@ The first field must be `aion`, with value `Gemini` or `ChatGPT`. The label come
 │   ├── discovery.md           # Search, imports and note history
 │   ├── organize.md            # Project files, tags and review
 │   └── sources.md             # Local archive and source connectors
+├── rust/
+│   ├── aion-native/           # Rust desktop interface and wgpu renderer
+│   ├── aion-core/             # Vault, search and MCP server
+│   └── windows/               # WiX installer and build script
 ├── desktop/                   # Windows x64 WebView2 + .NET 4.8 shell & packager
 │   ├── Aion.cs                # Desktop window, pipe transport & auto-start runner
 │   ├── Setup.cs               # Installer with active-runtime lock guard
@@ -428,6 +469,8 @@ The first field must be `aion`, with value `Gemini` or `ChatGPT`. The label come
 ---
 
 ## Verification
+
+For the Rust workspace, use the [native test and build commands](#build-aion-native). The checks below cover the Python and web edition.
 
 The [backend update](https://github.com/miccyyxxmhrga01/aion-memory/commit/8073a6dd963df9e453d966fdeff90c1e9dd932be) passed **251 backend tests** and **50 additional checks** against the installed Windows runtime. The [discovery regression tests](server/tests/test_discovery_updates.py) cover long lines, ambiguous searches, tag changes, external edits and generated project files.
 
