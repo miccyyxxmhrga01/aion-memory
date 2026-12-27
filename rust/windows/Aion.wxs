@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+  <Product Id="*" Name="Aion Native" Language="1033" Version="$(var.Version)"
+           Manufacturer="Mic Dahryl Caybin" UpgradeCode="64FDB153-734B-4C35-A415-AFA13EE10D03">
+    <Package InstallerVersion="500" Compressed="yes" InstallScope="perUser" />
+    <MajorUpgrade DowngradeErrorMessage="A newer version of Aion Native is already installed." />
+    <MediaTemplate EmbedCab="yes" />
+    <Icon Id="Aion.ico" SourceFile="..\..\desktop\Aion.ico" />
+    <Property Id="ARPPRODUCTICON" Value="Aion.ico" />
+    <Property Id="ARPURLINFOABOUT" Value="https://github.com/miccyyxxmhrga01/aion-memory" />
+    <UIRef Id="WixUI_Minimal" />
+    <WixVariable Id="WixUILicenseRtf" Value="..\target\installer\License.rtf" />
+
+    <Directory Id="TARGETDIR" Name="SourceDir">
+      <Directory Id="ProgramMenuFolder" />
+      <Directory Id="LocalAppDataFolder">
+        <Directory Id="Programs" Name="Programs">
+          <Directory Id="InstallDir" Name="Aion Native">
+            <Component Id="Native" Guid="C8840ECC-48DD-4863-9991-CE1043099015">
+              <RegistryValue Root="HKCU" Key="Software\Aion Native" Name="Installed"
+                             Type="integer" Value="1" KeyPath="yes" />
+              <File Id="App" Source="..\target\release\aion-native.exe" />
+              <File Id="License" Name="LICENSE.txt" Source="..\..\LICENSE" />
+              <Shortcut Id="Launch" Directory="ProgramMenuFolder" Name="Aion Native"
+                        Target="[#App]" WorkingDirectory="InstallDir" Icon="Aion.ico" />
+              <RemoveFolder Id="RemovePrograms" Directory="Programs" On="uninstall" />
+              <RemoveFolder Id="InstallFolder" On="uninstall" />
+            </Component>
+            <!-- The shortcut's working directory supplies the fallback vault.
+                 MSI never owns notes and removes only empty folders. -->
+            <Directory Id="Vault" Name="vault">
+              <Directory Id="Core" Name="01_Core_Memory" />
+              <Directory Id="Logs" Name="02_Episodic_Logs" />
+              <Directory Id="Entities" Name="03_Entities" />
+              <Component Id="Starter" Guid="DC245AB4-F500-4E67-B981-7085FF01A884">
+                <RegistryValue Root="HKCU" Key="Software\Aion Native" Name="Starter"
+                               Type="integer" Value="1" KeyPath="yes" />
+                <RemoveFolder Id="RemoveCore" Directory="Core" On="uninstall" />
+                <RemoveFolder Id="RemoveLogs" Directory="Logs" On="uninstall" />
+                <RemoveFolder Id="RemoveEntities" Directory="Entities" On="uninstall" />
+                <RemoveFolder Id="RemoveVault" Directory="Vault" On="uninstall" />
+                <CreateFolder Directory="Core" />
+                <CreateFolder Directory="Logs" />
+                <CreateFolder Directory="Entities" />
+              </Component>
+            </Directory>
+          </Directory>
+        </Directory>
+      </Directory>
+    </Directory>
+    <Feature Id="Main" Title="Aion Native" Level="1">
+      <ComponentRef Id="Native" />
+      <ComponentRef Id="Starter" />
+    </Feature>
+  </Product>
+</Wix>
