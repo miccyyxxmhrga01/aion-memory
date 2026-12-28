@@ -25,6 +25,10 @@
 
 **Aion Native** renders the brain, spine and branching nerves in 3D with Rust and wgpu. Hover over a memory to see its connections light up along the nerve fibers. Home shows memory counts, activity and assistant contributions directly on the star field. Open **Memories** to browse notes or **Projects** to pick up a handoff.
 
+![Aion Native dashboard showing the 3D memory map, recent notes, top projects, assistant contributions and weekly activity](docs/aion-native-dashboard.jpg)
+
+*Aion Native 0.1.0 on Windows with 124 sample memories.*
+
 ## Quick Start
 
 ### Aion Native for Windows x64
@@ -412,7 +416,8 @@ The first field must be `aion`, with value `Gemini` or `ChatGPT`. The label come
 ├── LICENSE                    # MIT License
 ├── launch-aion-web.ps1        # One-command Windows Web UI launcher
 ├── docs/
-│   ├── aion-threads.png       # 3D dashboard preview with sample memories
+│   ├── aion-native-dashboard.jpg  # Native Windows dashboard
+│   ├── aion-threads.png       # Web dashboard with sample memories
 │   ├── discovery.md           # Search, imports and note history
 │   ├── organize.md            # Project files, tags and review
 │   └── sources.md             # Local archive and source connectors
