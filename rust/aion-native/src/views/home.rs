@@ -18,6 +18,7 @@ pub enum HomeAction {
     OpenNote(String),
     OpenSource(String),
     OpenExplore,
+    OpenLens,
     Project(String),
     OpenNewMemory,
     OpenTools,
@@ -128,10 +129,10 @@ pub fn show_home(
                         cortex.highlighted_paths.clear();
                     }
                     if i.key_pressed(egui::Key::Plus) || i.key_pressed(egui::Key::Equals) {
-                        cortex.zoom = (cortex.zoom * 1.25).clamp(1.0, 4.0);
+                        cortex.zoom = (cortex.zoom * 1.25).clamp(0.75, 4.0);
                     }
                     if i.key_pressed(egui::Key::Minus) {
-                        cortex.zoom = (cortex.zoom * 0.8).clamp(1.0, 4.0);
+                        cortex.zoom = (cortex.zoom * 0.8).clamp(0.75, 4.0);
                         if cortex.zoom <= 1.01 {
                             cortex.pan = SVec2::ZERO;
                         }
@@ -263,16 +264,7 @@ pub fn show_home(
             cortex_wgpu::draw(ui, rect, cortex, placed, &active_threads,
                 &active_neighbors);
 
-            // Top-left orbital A logo + wordmark overlay
-            let brand_pos = egui::pos2(dashboard.recent.left() + 16.0, screen.top() + 35.0);
-            theme::draw_aion_logo(ui.painter(), brand_pos, 32.0, pal.accent);
-            ui.painter().text(
-                egui::pos2(brand_pos.x + 26.0, brand_pos.y),
-                Align2::LEFT_CENTER,
-                "Aion",
-                FontId::proportional(23.0),
-                pal.text,
-            );
+            home_header(ui, &dashboard, pal, &mut action);
 
             // Hover tooltip pill tinted to dot's palette color (matching dashboard.css)
             if let Some(hi) = cortex.hovered_node {
@@ -317,93 +309,107 @@ pub fn show_home(
 
             dashboard.draw(ui, pal, snap, range, hovered_bin, &mut action);
 
-            // Bottom-right subtle map controls matching Cortex3D.tsx ([Group]  −  ⛶  +)
-            let controls_rect = Rect::from_min_size(
-                egui::pos2(dashboard.assistants.right() - 164.0, dashboard.assistants.bottom() + 10.0),
-                Vec2::new(162.0, 28.0),
-            );
-            ui.allocate_new_ui(egui::UiBuilder::new().max_rect(controls_rect), |ui| {
-                ui.horizontal(|ui| {
-                    ui.spacing_mut().item_spacing.x = 4.0;
-                    let group_col = if cortex.grouped {
-                        pal.accent
-                    } else {
-                        pal.text_secondary
-                    };
-                    if ui
-                        .add_sized(
-                            [54.0, 26.0],
-                            egui::Button::new(RichText::new("Group").size(11.5).color(group_col))
-                                .fill(if cortex.grouped {
-                                    Color32::from_rgba_unmultiplied(
-                                        pal.accent.r(),
-                                        pal.accent.g(),
-                                        pal.accent.b(),
-                                        32,
-                                    )
-                                } else {
-                                    Color32::TRANSPARENT
-                                })
-                                .stroke(Stroke::NONE)
-                                .corner_radius(CornerRadius::same(6)),
-                        )
-                        .on_hover_text("Group related notes")
-                        .clicked()
-                    {
-                        cortex.grouped = !cortex.grouped;
-                        action = Some(HomeAction::ToggleGrouping);
-                    }
-                    if ui
-                        .add_sized(
-                            [28.0, 26.0],
-                            egui::Button::new(
-                                RichText::new("−").size(15.0).color(pal.text_secondary),
-                            )
-                            .fill(Color32::TRANSPARENT)
-                            .stroke(Stroke::NONE),
-                        )
-                        .on_hover_text("Zoom out (−)")
-                        .clicked()
-                    {
-                        cortex.zoom = (cortex.zoom * 0.8).clamp(1.0, 4.0);
-                        if cortex.zoom <= 1.01 {
-                            cortex.pan = SVec2::ZERO;
-                        }
-                    }
-                    if ui
-                        .add_sized(
-                            [28.0, 26.0],
-                            egui::Button::new(
-                                RichText::new("⛶").size(14.0).color(pal.text_secondary),
-                            )
-                            .fill(Color32::TRANSPARENT)
-                            .stroke(Stroke::NONE),
-                        )
-                        .on_hover_text("Reset map (Home)")
-                        .clicked()
-                    {
-                        cortex.reset();
-                        cortex.highlighted_paths.clear();
-                    }
-                    if ui
-                        .add_sized(
-                            [28.0, 26.0],
-                            egui::Button::new(
-                                RichText::new("+").size(15.0).color(pal.text_secondary),
-                            )
-                            .fill(Color32::TRANSPARENT)
-                            .stroke(Stroke::NONE),
-                        )
-                        .on_hover_text("Zoom in (+)")
-                        .clicked()
-                    {
-                        cortex.zoom = (cortex.zoom * 1.25).clamp(1.0, 4.0);
-                    }
-                });
-            });
+            map_controls(ui, &dashboard, cortex, &mut action);
         });
 
     action
+}
+
+fn home_header(
+    ui: &mut egui::Ui,
+    dashboard: &dashboard::Dashboard,
+    pal: &ThemePalette,
+    action: &mut Option<HomeAction>,
+) {
+    let brand_pos = egui::pos2(dashboard.recent.left() + 16.0, dashboard.map.top() + 35.0);
+    theme::draw_aion_logo(ui.painter(), brand_pos, 32.0, pal.accent);
+    ui.painter().text(
+        egui::pos2(brand_pos.x + 26.0, brand_pos.y),
+        Align2::LEFT_CENTER,
+        "Aion",
+        FontId::proportional(23.0),
+        pal.text,
+    );
+
+    let compact = dashboard.recent.width() < 220.;
+    let lens_rect = Rect::from_min_size(
+        brand_pos + egui::vec2(if compact { 78. } else { 88. }, -16.),
+        egui::vec2(if compact { 90. } else { 114. }, 32.),
+    );
+    let lens = ui.put(lens_rect, |ui: &mut egui::Ui| {
+        ui.spacing_mut().button_padding.x = 6.;
+        ui.button(
+            RichText::new("Context Lens")
+                .size(if compact { 12. } else { 14. })
+                .color(pal.accent),
+        )
+    });
+    if lens
+        .on_hover_text("Explore galaxies and prepare a project handoff")
+        .clicked()
+    {
+        *action = Some(HomeAction::OpenLens);
+    }
+}
+
+fn map_controls(
+    ui: &mut egui::Ui,
+    dashboard: &dashboard::Dashboard,
+    cortex: &mut CortexState,
+    action: &mut Option<HomeAction>,
+) {
+    let shelf = dashboard::content_rect(dashboard.actions);
+    let controls = Rect::from_min_size(
+        egui::pos2(shelf.left(), dashboard.assistants.bottom() + 8.),
+        Vec2::new(shelf.width(), 32.),
+    );
+    ui.allocate_new_ui(
+        egui::UiBuilder::new()
+            .max_rect(controls)
+            .layout(Layout::left_to_right(Align::Center)),
+        |ui| {
+            let compact = controls.width() < 190.;
+            ui.spacing_mut().button_padding.x = if compact { 5. } else { 9. };
+            ui.spacing_mut().item_spacing.x = if compact { 4. } else { 6. };
+            if theme::choice(ui, cortex.grouped, RichText::new("Group").size(12.5))
+                .on_hover_text("Group related notes")
+                .clicked()
+            {
+                cortex.grouped = !cortex.grouped;
+                *action = Some(HomeAction::ToggleGrouping);
+            }
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                let zoom = |label: &str| {
+                    egui::Button::new(RichText::new(label).size(15.)).min_size(Vec2::splat(29.))
+                };
+                if ui
+                    .add_enabled(cortex.zoom < 4., zoom("+"))
+                    .on_hover_text("Zoom in (+)")
+                    .clicked()
+                {
+                    cortex.zoom = (cortex.zoom * 1.25).clamp(0.75, 4.);
+                }
+                if ui
+                    .button(RichText::new("Reset").size(12.5))
+                    .on_hover_text("Reset map and clear highlights (Home)")
+                    .clicked()
+                {
+                    cortex.reset();
+                    cortex.highlighted_paths.clear();
+                }
+                if ui
+                    .add_enabled(cortex.zoom > 0.75, zoom("−"))
+                    .on_hover_text("Zoom out (−)")
+                    .clicked()
+                {
+                    cortex.zoom = (cortex.zoom * 0.8).clamp(0.75, 4.);
+                    if cortex.zoom <= 1.01 {
+                        cortex.pan = SVec2::ZERO;
+                    }
+                }
+            });
+        },
+    );
 }
 
 fn draw_activity_chart(
@@ -474,19 +480,9 @@ fn draw_activity_chart(
         ui.label(RichText::new(title).size(14.0).strong().color(pal.text));
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             ui.spacing_mut().item_spacing.x = 4.0;
+            ui.spacing_mut().button_padding = Vec2::new(7., 4.);
             for r in ActivityRange::ALL.into_iter().rev() {
-                let selected = *range == r;
-                let btn = ui.add(
-                    egui::Button::new(RichText::new(r.label()).size(11.0).color(if selected {
-                        pal.accent
-                    } else {
-                        pal.text_muted
-                    }))
-                    .fill(Color32::TRANSPARENT)
-                    .stroke(Stroke::NONE)
-                    .corner_radius(CornerRadius::same(6)),
-                );
-                if btn.clicked() {
+                if theme::choice(ui, *range == r, RichText::new(r.label()).size(12.)).clicked() {
                     *range = r;
                     *hovered_bin = None;
                 }
@@ -538,45 +534,19 @@ fn draw_activity_chart(
             curve_pts.push(egui::pos2(x, y));
         }
     }
-    for w in curve_pts.windows(2) {
-        let mesh = egui::epaint::Mesh {
-            indices: vec![0, 1, 2, 0, 2, 3],
-            vertices: vec![
-                egui::epaint::Vertex {
-                    pos: w[0],
-                    uv: egui::epaint::WHITE_UV,
-                    color: Color32::from_rgba_unmultiplied(pal.accent.r(), pal.accent.g(), pal.accent.b(), 62),
-                },
-                egui::epaint::Vertex {
-                    pos: w[1],
-                    uv: egui::epaint::WHITE_UV,
-                    color: Color32::from_rgba_unmultiplied(pal.accent.r(), pal.accent.g(), pal.accent.b(), 62),
-                },
-                egui::epaint::Vertex {
-                    pos: egui::pos2(w[1].x, plot_rect.bottom()),
-                    uv: egui::epaint::WHITE_UV,
-                    color: Color32::from_rgba_unmultiplied(pal.accent.r(), pal.accent.g(), pal.accent.b(), 4),
-                },
-                egui::epaint::Vertex {
-                    pos: egui::pos2(w[0].x, plot_rect.bottom()),
-                    uv: egui::epaint::WHITE_UV,
-                    color: Color32::from_rgba_unmultiplied(pal.accent.r(), pal.accent.g(), pal.accent.b(), 4),
-                },
-            ],
-            texture_id: egui::TextureId::default(),
-        };
-        painter.add(egui::Shape::mesh(mesh));
+    let mut area = egui::Mesh::default();
+    let fill = pal.accent.gamma_multiply(0.14);
+    for (i, &point) in curve_pts.iter().enumerate() {
+        area.colored_vertex(point, fill);
+        area.colored_vertex(egui::pos2(point.x, plot_rect.bottom()), fill);
+        if i > 0 {
+            let n = 2 * i as u32;
+            area.add_triangle(n - 2, n, n + 1);
+            area.add_triangle(n - 2, n + 1, n - 1);
+        }
     }
-    let len = curve_pts.len().max(1) as f32;
-    for (idx, w) in curve_pts.windows(2).enumerate() {
-        let t = idx as f32 / len;
-        let col = if t < 0.66 {
-            lerp_color(Color32::from_rgb(106, 202, 245), pal.accent, t / 0.66)
-        } else {
-            lerp_color(pal.accent, Color32::from_rgb(197, 153, 255), (t - 0.66) / 0.34)
-        };
-        painter.line_segment([w[0], w[1]], Stroke::new(1.8_f32, col));
-    }
+    painter.add(area);
+    painter.add(egui::Shape::line(curve_pts, Stroke::new(1.8_f32, pal.accent)));
 
     for (i, &p) in pts.iter().enumerate() {
         let active = *hovered_bin == Some(i);
@@ -612,15 +582,6 @@ fn draw_activity_chart(
             pal.text_muted,
         );
     }
-}
-
-fn lerp_color(a: Color32, b: Color32, t: f32) -> Color32 {
-    let t = t.clamp(0.0, 1.0);
-    Color32::from_rgb(
-        (a.r() as f32 + (b.r() as f32 - a.r() as f32) * t) as u8,
-        (a.g() as f32 + (b.g() as f32 - a.g() as f32) * t) as u8,
-        (a.b() as f32 + (b.b() as f32 - a.b() as f32) * t) as u8,
-    )
 }
 
 fn format_num(n: usize) -> String {

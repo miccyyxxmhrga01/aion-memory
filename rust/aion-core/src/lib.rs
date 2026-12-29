@@ -3,6 +3,7 @@ pub mod connect;
 pub mod embeddings;
 pub mod graph;
 pub mod history;
+pub mod lens;
 pub mod imports;
 pub mod mcp;
 pub mod notes;

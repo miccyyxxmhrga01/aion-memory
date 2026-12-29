@@ -5,8 +5,8 @@
     <Package InstallerVersion="500" Compressed="yes" InstallScope="perUser" />
     <MajorUpgrade DowngradeErrorMessage="A newer version of Aion Native is already installed." />
     <MediaTemplate EmbedCab="yes" />
-    <Icon Id="Aion.ico" SourceFile="..\..\desktop\Aion.ico" />
-    <Property Id="ARPPRODUCTICON" Value="Aion.ico" />
+    <Icon Id="AionNative.ico" SourceFile="..\target\installer\AionNative.ico" />
+    <Property Id="ARPPRODUCTICON" Value="AionNative.ico" />
     <Property Id="ARPURLINFOABOUT" Value="https://github.com/miccyyxxmhrga01/aion-memory" />
     <UIRef Id="WixUI_Minimal" />
     <WixVariable Id="WixUILicenseRtf" Value="..\target\installer\License.rtf" />
@@ -22,7 +22,7 @@
               <File Id="App" Source="..\target\release\aion-native.exe" />
               <File Id="License" Name="LICENSE.txt" Source="..\..\LICENSE" />
               <Shortcut Id="Launch" Directory="ProgramMenuFolder" Name="Aion Native"
-                        Target="[#App]" WorkingDirectory="InstallDir" Icon="Aion.ico" />
+                        Target="[#App]" WorkingDirectory="InstallDir" Icon="AionNative.ico" />
               <RemoveFolder Id="RemovePrograms" Directory="Programs" On="uninstall" />
               <RemoveFolder Id="InstallFolder" On="uninstall" />
             </Component>

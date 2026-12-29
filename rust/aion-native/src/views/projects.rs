@@ -37,18 +37,32 @@ impl ProjectsState {
 
 pub enum ProjectsAction {
     OpenNote(String),
+    ReviewContext(String),
     AddProjectNote(String),
     Toast(String, bool),
+}
+
+fn project_name(note: &Summary) -> Option<&str> {
+    if let Some(name) = note.project.as_deref() {
+        return Some(name.trim()).filter(|name| !name.is_empty());
+    }
+    let mut names = note
+        .metadata
+        .tags
+        .iter()
+        .filter_map(|t| t.strip_prefix("project/"))
+        .map(str::trim)
+        .filter(|name| !name.is_empty());
+    let first = names.next()?;
+    names.next().is_none().then_some(first)
 }
 
 fn group_notes<'a>(summaries: &'a [Summary]) -> BTreeMap<String, Vec<&'a Summary>> {
     let mut groups: BTreeMap<String, Vec<&'a Summary>> = BTreeMap::new();
     for note in summaries {
         let mut keys = Vec::new();
-        if let Some(ref p) = note.project {
-            if !p.trim().is_empty() {
-                keys.push(p.trim().to_string());
-            }
+        if let Some(project) = project_name(note) {
+            keys.push(project.to_string());
         } else if matches!(note.metadata.kind, Kind::Entity | Kind::Episodic) {
             for tag in &note.metadata.tags {
                 if !matches!(tag.as_str(), "active" | "session" | "handoff") {
@@ -340,6 +354,23 @@ pub fn show_projects(
                     egui::vec2(ui.available_width(), ui.available_height()),
                     Layout::top_down(Align::Min),
                     |ui| {
+                        // Legacy topic groups are useful to browse, but only an explicit
+                        // project or project/<name> tag can start a scoped handoff.
+                        if groups[&state.selected_project]
+                            .iter()
+                            .any(|note| project_name(note) == Some(state.selected_project.as_str()))
+                        {
+                            if ui
+                                .button(RichText::new("Review in Lens").color(pal.accent))
+                                .on_hover_text("Review this project's memories before copying")
+                                .clicked()
+                            {
+                                action = Some(ProjectsAction::ReviewContext(
+                                    state.selected_project.clone(),
+                                ));
+                            }
+                            ui.add_space(6.0);
+                        }
                         ScrollArea::vertical().id_salt("proj_notes").show(ui, |ui| {
                             ui.spacing_mut().item_spacing.y = 8.0;
                             if let Some(items) = groups.get(&state.selected_project) {

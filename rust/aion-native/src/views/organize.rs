@@ -52,6 +52,7 @@ impl OrganizeState {
 
 pub enum OrganizeAction {
     OpenNote(String),
+    ReviewContext(String),
     HighlightPaths(Vec<String>),
     Synced(SyncReport),
     Toast(String, bool),
@@ -167,13 +168,11 @@ pub fn show_organize(
                                                 if ui.small_button("Highlight on map").clicked() {
                                                     action = Some(OrganizeAction::HighlightPaths(p.paths.clone()));
                                                 }
-                                                if ui.small_button("Copy Markdown").clicked() {
-                                                    let mut md = format!("# {}\n", p.name);
-                                                    for c in p.latest_handoff.iter().chain(p.decisions.iter()) {
-                                                        md.push_str(&format!("\n- {} — [[{}]] · line {}", c.text, c.path.trim_end_matches(".md"), c.line));
-                                                    }
-                                                    ctx.copy_text(md);
-                                                    action = Some(OrganizeAction::Toast(format!("Copied {} doc.", p.name), false));
+                                                if ui.small_button("Review in Lens")
+                                                    .on_hover_text("Choose which project memories to include before copying")
+                                                    .clicked()
+                                                {
+                                                    action = Some(OrganizeAction::ReviewContext(p.name.clone()));
                                                 }
                                             });
                                         });

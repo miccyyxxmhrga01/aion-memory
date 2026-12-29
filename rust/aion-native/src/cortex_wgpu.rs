@@ -112,7 +112,7 @@ struct Brain {
     count: u32,
 }
 
-pub fn install(cc: &eframe::CreationContext<'_>, threads: &[Thread]) {
+pub fn install(cc: &eframe::CreationContext<'_>, threads: &[Thread]) -> crate::nerve_routes::Bundle {
     let rs = cc.wgpu_render_state.as_ref().expect("wgpu renderer");
     let device = &rs.device;
     let shader = device.create_shader_module(w::ShaderModuleDescriptor {
@@ -215,8 +215,10 @@ pub fn install(cc: &eframe::CreationContext<'_>, threads: &[Thread]) {
         contents: bytemuck::cast_slice(&data),
         usage: w::BufferUsages::VERTEX | w::BufferUsages::COPY_DST,
     });
+    let network = crate::nerve_routes::Network::new(threads);
+    let bundle = network.bundle();
     rs.renderer.write().callback_resources.insert(Brain {
-        network: crate::nerve_routes::Network::new(threads),
+        network,
         selection: vec![],
         cores: data[..split as usize].to_vec(),
         camera,
@@ -227,6 +229,7 @@ pub fn install(cc: &eframe::CreationContext<'_>, threads: &[Thread]) {
         split,
         count: data.len() as u32,
     });
+    bundle
 }
 
 struct Frame {

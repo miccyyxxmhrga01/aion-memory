@@ -36,7 +36,7 @@ impl Dashboard {
     }
 }
 
-fn content_rect(r: Rect) -> Rect {
+pub(super) fn content_rect(r: Rect) -> Rect {
     let pad = if r.width() < 220. { 12. } else { 18. };
     r.shrink2(vec2(pad, 14.))
 }
@@ -45,20 +45,26 @@ fn label(ui: &Ui, pos: Pos2, anchor: Align2, text: impl ToString, size: f32, col
     ui.painter()
         .text(pos, anchor, text, FontId::proportional(size), color);
 }
-fn clipped(ui: &Ui, pos: Pos2, width: f32, text: &str, size: f32, color: Color32) {
-    let job =
-        egui::text::LayoutJob::simple_singleline(text.into(), FontId::proportional(size), color);
-    let mut job = job;
-    job.wrap.max_width = width.max(1.);
-    job.wrap.max_rows = 1;
-    job.wrap.break_anywhere = true;
-    let galley = ui.fonts(|f| f.layout_job(job));
-    ui.painter()
-        .galley(pos - vec2(0., galley.size().y / 2.), galley, color);
-}
+use crate::theme::clipped;
 fn row(ui: &Ui, r: Rect, id: impl std::hash::Hash) -> egui::Response {
-    ui.interact(r, ui.id().with(id), Sense::click())
-        .on_hover_cursor(egui::CursorIcon::PointingHand)
+    let response = ui
+        .interact(r, ui.id().with(id), Sense::click())
+        .on_hover_cursor(egui::CursorIcon::PointingHand);
+    if response.hovered() || response.has_focus() {
+        let visuals = ui.style().interact(&response);
+        ui.painter().rect(
+            r.shrink2(vec2(0., 1.)),
+            visuals.corner_radius,
+            visuals.weak_bg_fill,
+            if response.has_focus() {
+                visuals.bg_stroke
+            } else {
+                Stroke::NONE
+            },
+            StrokeKind::Inside,
+        );
+    }
+    response
 }
 fn heading(ui: &Ui, r: Rect, p: &ThemePalette, title: &str) -> Rect {
     label(
@@ -82,7 +88,7 @@ fn browse(kind: Option<Kind>, assistant: Option<String>) -> HomeAction {
 }
 
 fn recent(
-    ui: &Ui,
+    ui: &mut Ui,
     r: Rect,
     p: &ThemePalette,
     snap: &VaultSnapshot,
@@ -99,18 +105,16 @@ fn recent(
             "Recent memories"
         },
     );
-    let all = Rect::from_min_size(r.right_top() - vec2(52., 2.), vec2(52., 24.));
-    if row(ui, all, "all").clicked() {
+    let all = Rect::from_min_size(r.right_top() - vec2(67., 5.), vec2(67., 30.));
+    if ui
+        .put(
+            all,
+            egui::Button::new(RichText::new("View all").size(12.).color(p.accent)),
+        )
+        .clicked()
+    {
         *action = Some(browse(None, None));
     }
-    label(
-        ui,
-        all.right_center(),
-        Align2::RIGHT_CENTER,
-        "View all",
-        12.,
-        p.accent,
-    );
     let capacity = (body.height() / 64.).floor().max(1.) as usize;
     if snap.summaries.is_empty() {
         label(
@@ -384,64 +388,34 @@ fn totals(
     }
 }
 
-fn actions(ui: &Ui, r: Rect, p: &ThemePalette, action: &mut Option<HomeAction>) {
+fn actions(ui: &mut Ui, r: Rect, action: &mut Option<HomeAction>) {
     let r = content_rect(r);
     let ask = Rect::from_min_size(r.min, vec2(r.width(), 43.));
-    let new = Rect::from_min_max(r.min + vec2(0., 53.), r.max - vec2(51., 0.));
-    let tools = Rect::from_min_max(new.right_top() + vec2(10., 0.), r.max);
-    for (i, rect) in [ask, new, tools].into_iter().enumerate() {
-        let resp = ui
-            .interact(rect, ui.id().with(("action", i)), Sense::click())
-            .on_hover_cursor(egui::CursorIcon::PointingHand);
-        let center = rect.center();
-        match i {
-            0 => {
-                let lens = center - vec2(42., 1.);
-                let stroke = Stroke::new(1.7_f32, p.accent);
-                ui.painter().circle_stroke(lens, 5.5, stroke);
-                ui.painter()
-                    .line_segment([lens + vec2(4., 4.), lens + vec2(8., 8.)], stroke);
-                label(
-                    ui,
-                    center + vec2(10., 0.),
-                    Align2::CENTER_CENTER,
-                    "Ask Aion",
-                    18.,
-                    p.accent,
-                );
-                if resp.clicked() {
-                    *action = Some(HomeAction::OpenExplore);
-                }
+    if ui
+        .put(ask, |ui: &mut Ui| {
+            theme::primary(ui, RichText::new("Ask Aion").size(16.).strong())
+        })
+        .clicked()
+    {
+        *action = Some(HomeAction::OpenExplore);
+    }
+    let compact = r.width() < 190.;
+    let tools_width = if compact { 51. } else { 68. };
+    let new = Rect::from_min_max(r.min + vec2(0., 53.), r.max - vec2(tools_width + 8., 0.));
+    let tools = Rect::from_min_max(new.right_top() + vec2(8., 0.), r.max);
+    let mut button = |rect, text: &str| {
+        ui.put(rect, |ui: &mut Ui| {
+            if compact {
+                ui.spacing_mut().button_padding.x = 5.;
             }
-            1 => {
-                label(
-                    ui,
-                    center,
-                    Align2::CENTER_CENTER,
-                    "+  New memory",
-                    if rect.width() < 120. { 12. } else { 13.5 },
-                    p.text,
-                );
-                if resp.clicked() {
-                    *action = Some(HomeAction::OpenNewMemory);
-                }
-            }
-            _ => {
-                for dx in [-4., 4.] {
-                    for dy in [-4., 4.] {
-                        ui.painter().rect_stroke(
-                            Rect::from_center_size(center + vec2(dx, dy), Vec2::splat(5.7)),
-                            1,
-                            Stroke::new(1.3_f32, p.text_secondary),
-                            StrokeKind::Inside,
-                        );
-                    }
-                }
-                if resp.on_hover_text("Tools").clicked() {
-                    *action = Some(HomeAction::OpenTools);
-                }
-            }
-        }
+            ui.button(RichText::new(text).size(if compact { 12. } else { 13.5 }))
+        })
+    };
+    if button(new, "+ New memory").clicked() {
+        *action = Some(HomeAction::OpenNewMemory);
+    }
+    if button(tools, "Tools").clicked() {
+        *action = Some(HomeAction::OpenTools);
     }
 }
 
@@ -459,7 +433,7 @@ impl Dashboard {
         rankings(ui, self.projects, p, snap, true, action);
         rankings(ui, self.assistants, p, snap, false, action);
         totals(ui, self.counts, p, snap, action);
-        actions(ui, self.actions, p, action);
+        actions(ui, self.actions, action);
         let rect = content_rect(self.activity);
         ui.allocate_new_ui(
             egui::UiBuilder::new()
@@ -502,9 +476,12 @@ mod tests {
                 egui::CentralPanel::default()
                     .frame(Frame::NONE)
                     .show(ctx, |ui| {
+                        let pal = theme::AppTheme::Night.palette();
+                        home_header(ui, &layout, &pal, &mut None);
+                        map_controls(ui, &layout, &mut CortexState::default(), &mut None);
                         layout.draw(
                             ui,
-                            &theme::AppTheme::Night.palette(),
+                            &pal,
                             &snap,
                             &mut ActivityRange::Days7,
                             &mut None,
@@ -513,8 +490,43 @@ mod tests {
                     });
             });
             let mut dates = 0;
+            let mut labels = Vec::new();
             for shape in frame.shapes {
                 if let egui::Shape::Text(text) = shape.shape {
+                    let name = text.galley.text();
+                    if [
+                        "Aion",
+                        "Context Lens",
+                        "View all",
+                        "Group",
+                        "−",
+                        "Reset",
+                        "+",
+                        "12h",
+                        "24h",
+                        "7d",
+                        "Ask Aion",
+                        "+ New memory",
+                        "Tools",
+                    ]
+                    .contains(&name)
+                    {
+                        let bounds = text.galley.rect.translate(text.pos.to_vec2());
+                        assert!(
+                            shape.clip_rect.expand(1.).contains_rect(bounds),
+                            "{name} clipped at {size:?}"
+                        );
+                        assert_eq!(text.galley.rows.len(), 1, "{name} wrapped at {size:?}");
+                        assert!(
+                            !bounds.intersects(layout.map),
+                            "{name} covers map at {size:?}"
+                        );
+                        assert!(
+                            labels.iter().all(|r| !bounds.intersects(*r)),
+                            "{name} overlaps at {size:?}"
+                        );
+                        labels.push(bounds);
+                    }
                     if layout.activity.contains(text.pos) && text.pos.y > layout.activity.center().y
                     {
                         dates += 1;
@@ -526,6 +538,7 @@ mod tests {
                 }
             }
             assert_eq!(dates, 4);
+            assert_eq!(labels.len(), 13, "missing controls at {size:?}");
         }
     }
     #[test]

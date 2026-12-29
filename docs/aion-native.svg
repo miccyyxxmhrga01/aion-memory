@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Aion">
+  <rect width="64" height="64" rx="14" fill="#081522"/>
+  <g fill="#96f4e8" transform="translate(5 5) scale(.84375)">
+    <path d="M3 58 28 5H36V13.5L15 58Z"/>
+    <path d="M28 5H36L61 58H49L28 13.5Z"/>
+    <path d="M30 38H45L49 47H25.75Z"/>
+  </g>
+</svg>

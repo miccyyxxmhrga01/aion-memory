@@ -588,6 +588,26 @@ impl Vault {
         kind: Option<Kind>,
         tag: Option<&str>,
     ) -> Result<Vec<Hit>> {
+        self.search_scoped(query, kind, tag, None)
+    }
+
+    pub(crate) fn scoped_notes<'a>(
+        &self,
+        project: Option<&'a str>,
+    ) -> impl Iterator<Item = Note> + 'a {
+        self.scan_notes().into_iter().filter_map(move |note| match project {
+            Some(project) => crate::lens::project_note(note, project),
+            None => Some(note),
+        })
+    }
+
+    pub fn search_scoped(
+        &self,
+        query: &str,
+        kind: Option<Kind>,
+        tag: Option<&str>,
+        project: Option<&str>,
+    ) -> Result<Vec<Hit>> {
         let q = query.trim().to_lowercase();
         let terms: Vec<&str> = word_split_re()
             .split(&q)
@@ -598,7 +618,7 @@ impl Vault {
             _ => None,
         };
         let mut hits = Vec::new();
-        for note in self.scan_notes() {
+        for note in self.scoped_notes(project) {
             if let Some(k) = kind {
                 if note.metadata.kind != k {
                     continue;
@@ -671,27 +691,13 @@ impl Vault {
                 sources: Vec::new(),
             });
         }
-        let wanted_project = project
-            .map(|p| p.trim().to_lowercase())
-            .filter(|p| !p.is_empty());
         let wanted_tag = match tag {
             Some(t) if !t.trim().is_empty() => Some(tag_name(t)?),
             _ => None,
         };
 
         let mut notes: Vec<Note> = Vec::new();
-        for note in self.scan_notes() {
-            if let Some(ref wp) = wanted_project {
-                let np = note.project.as_deref().unwrap_or("").to_lowercase();
-                let tag_match = note
-                    .metadata
-                    .tags
-                    .iter()
-                    .any(|t| t == &format!("project/{wp}"));
-                if np != *wp && !tag_match {
-                    continue;
-                }
-            }
+        for note in self.scoped_notes(project) {
             if let Some(ref wt) = wanted_tag {
                 if !note.metadata.tags.iter().any(|t| t == wt) {
                     continue;
@@ -808,7 +814,7 @@ impl Vault {
             });
         }
 
-        if include_archive {
+        if include_archive && project.is_none() {
             if let Ok(archive_hits) = crate::sources::search(self, &effective_query, None, limit) {
                 for ah in archive_hits {
                     let date_part = ah
@@ -899,26 +905,12 @@ impl Vault {
         if terms.is_empty() && q.is_empty() {
             return Ok((order, Vec::new()));
         }
-        let wanted_project = project
-            .map(|p| p.trim().to_lowercase())
-            .filter(|p| !p.is_empty());
         let wanted_tag = match tag {
             Some(t) if !t.trim().is_empty() => Some(tag_name(t)?),
             _ => None,
         };
         let mut results: Vec<(i64, PassageHit)> = Vec::new();
-        for note in self.scan_notes() {
-            if let Some(ref wp) = wanted_project {
-                let np = note.project.as_deref().unwrap_or("").to_lowercase();
-                let tag_match = note
-                    .metadata
-                    .tags
-                    .iter()
-                    .any(|t| t == &format!("project/{wp}"));
-                if np != *wp && !tag_match {
-                    continue;
-                }
-            }
+        for note in self.scoped_notes(project) {
             if let Some(ref wt) = wanted_tag {
                 if !note.metadata.tags.iter().any(|t| t == wt) {
                     continue;
@@ -1027,7 +1019,7 @@ impl Vault {
         links: &[String],
         project: Option<&str>,
     ) -> Result<Summary> {
-        let clean_tags = normalize_tags(tags)?;
+        let mut clean_tags = normalize_tags(tags)?;
         let now = Local::now();
         let today = now.date_naive();
 
@@ -1038,10 +1030,11 @@ impl Vault {
                 let rel = format!("{folder}/{stem}.md");
                 let (file, _, _) = self.resolve_path(&rel, true)?;
                 let previous = if file.exists() {
-                    self.read_memory(&rel).ok()
+                    Some(self.read_memory(&rel)?)
                 } else {
                     None
                 };
+                let mut header = save_header(previous.as_ref(), project, &mut clean_tags)?;
                 let meta = Metadata {
                     id: previous
                         .as_ref()
@@ -1053,7 +1046,14 @@ impl Vault {
                     importance,
                     tags: clean_tags,
                 };
-                let text = encode_starter_note(&meta, content, links)?;
+                // Reuse the starter encoder's validation and link handling. Only
+                // replace its managed fields; keep status, scope and other YAML.
+                let encoded = encode_starter_note(&meta, content, links)?;
+                let (managed, body) = split_frontmatter(&encoded)?;
+                for (key, value) in managed {
+                    header.insert(key, value);
+                }
+                let text = encode_yaml_and_body(&header, &body)?;
                 if let Some(ref prev) = previous {
                     if prev.markdown != text {
                         crate::history::before_replace(self, prev, text.len())?;
@@ -1112,15 +1112,11 @@ impl Vault {
                 let rel = format!("{folder_name}/{stem}.md");
                 let (file, _, _) = self.resolve_path(&rel, true)?;
                 let previous = if file.exists() {
-                    self.read_memory(&rel).ok()
+                    Some(self.read_memory(&rel)?)
                 } else {
                     None
                 };
-                let mut header = if let Some(ref prev) = previous {
-                    split_frontmatter(&prev.markdown)?.0
-                } else {
-                    Mapping::new()
-                };
+                let mut header = save_header(previous.as_ref(), project, &mut clean_tags)?;
                 let id = previous
                     .as_ref()
                     .map(|p| p.metadata.id.clone())
@@ -1162,9 +1158,6 @@ impl Vault {
                         Value::String("updated_by".into()),
                         Value::String(self.assistant.clone()),
                     );
-                }
-                if let Some(proj) = project.map(|p| p.trim()).filter(|p| !p.is_empty()) {
-                    header.insert(Value::String("project".into()), Value::String(proj.into()));
                 }
 
                 let mut body = validate_body(content)?;
@@ -1251,6 +1244,72 @@ impl Vault {
     }
 }
 
+// Title matching is not authority to move a note between projects. Direct
+// saves and automatic captures both pass through this guard under the write lock.
+fn save_header(
+    previous: Option<&Note>,
+    project: Option<&str>,
+    tags: &mut Vec<String>,
+) -> Result<Mapping> {
+    let conflict = || {
+        MemoryError::Format(
+        "Conflicting project or scope for this title. Review the original or use a distinct title.".into(),
+    )
+    };
+    let project = project.map(str::trim).filter(|p| !p.is_empty());
+    let mut header = Mapping::new();
+    let mut prior = None;
+    if let Some(note) = previous {
+        header = split_frontmatter(&note.markdown)?.0;
+        if header.contains_key("project") && note.project.is_none() {
+            return Err(conflict());
+        }
+        prior = note.project.as_deref().map(str::to_lowercase);
+        for tag in &note.metadata.tags {
+            if let Some(p) = tag.strip_prefix("project/") {
+                if prior.as_ref().is_some_and(|name| name != p) {
+                    return Err(conflict());
+                }
+                prior = Some(p.to_owned());
+            }
+            // Omitting tags on a body update must not implicitly reactivate
+            // a retired note or drop a tag-only project assignment.
+            let key = tag.split('/').next().unwrap_or("");
+            if (tag.starts_with("project/")
+                || matches!(key, "global" | "scope" | "status" | "provenance" | "confidence" | "origin" | "source")
+                || crate::lens::withheld_marker(key))
+                && !tags.contains(tag)
+            {
+                tags.push(tag.clone());
+            }
+        }
+    }
+    let mut requested = project.map(str::to_lowercase);
+    for p in tags.iter().filter_map(|tag| tag.strip_prefix("project/")) {
+        if p.is_empty() || requested.as_ref().is_some_and(|name| name != p) {
+            return Err(conflict());
+        }
+        requested = Some(p.to_owned());
+    }
+    if previous.is_some() && requested.is_some() && requested != prior {
+        return Err(conflict());
+    }
+    let global = tags
+        .iter()
+        .any(|t| matches!(t.as_str(), "scope/global" | "scope/user" | "global"));
+    if (prior.is_some() || requested.is_some())
+        && (global || get_str(&header, "scope").is_some_and(|s| !s.eq_ignore_ascii_case("project")))
+    {
+        return Err(conflict());
+    }
+    if let Some(name) = project {
+        header
+            .entry(Value::String("project".into()))
+            .or_insert_with(|| Value::String(name.to_owned()));
+    }
+    Ok(header)
+}
+
 fn extract_details(
     title: &str,
     fields: &Mapping,
@@ -1277,13 +1336,15 @@ fn rank_note(note: &Note, query: &str, terms: &[&str]) -> Option<(i32, String)> 
     let display = note.display_title.to_lowercase();
     let tags: BTreeSet<&str> = note.metadata.tags.iter().map(|s| s.as_str()).collect();
     let md = note.markdown.to_lowercase();
+    let project = note.project.as_deref().unwrap_or_default().to_lowercase();
+    let assistant = note.assistant.as_deref().unwrap_or_default().to_lowercase();
     let body = note.content.to_lowercase();
     let mut score = 0i32;
 
     for term in terms {
         let in_title = title.contains(term) || display.contains(term);
         let in_tags = tags.iter().any(|t| t.contains(term));
-        if !in_title && !md.contains(term) && !in_tags {
+        if !in_title && !md.contains(term) && !in_tags && !project.contains(term) && !assistant.contains(term) {
             return None;
         }
         if in_title {
@@ -1445,6 +1506,87 @@ mod tests {
         assert_eq!(passages.len(), 1);
         assert!(passages[0].excerpt.contains("native Rust"));
         assert!(passages[0].line > 7);
+    }
+
+    #[test]
+    fn starter_saves_project_and_preserves_lifecycle_metadata() {
+        let dir = tempfile::tempdir().unwrap();
+        create_starter(dir.path());
+        let vault = Vault::detect(dir.path().to_owned(), None).unwrap();
+        let save = |body, project| {
+            vault.save_memory(
+                "Print plan",
+                body,
+                Kind::Core,
+                Importance::High,
+                &[],
+                &[],
+                project,
+            )
+        };
+        let first = save("Original", Some("Atlas")).unwrap();
+        assert_eq!(first.project.as_deref(), Some("Atlas"));
+        let path = dir.path().join(&first.path);
+        let markdown = fs::read_to_string(&path).unwrap().replacen(
+            "---\n",
+            "---\nscope: project\nstatus: superseded\nsuperseded_by: Newer\ncustom: keep\n",
+            1,
+        );
+        fs::write(&path, markdown).unwrap();
+        let updated = save("Revised", None).unwrap();
+        assert_eq!(updated.metadata.id, first.metadata.id);
+        assert_eq!(updated.project, first.project);
+        let note = vault.read_memory(&updated.path).unwrap();
+        let (fields, body) = split_frontmatter(&note.markdown).unwrap();
+        assert_eq!(body, "Revised");
+        assert_eq!(get_str(&fields, "scope").as_deref(), Some("project"));
+        assert_eq!(get_str(&fields, "status").as_deref(), Some("superseded"));
+        assert_eq!(get_str(&fields, "superseded_by").as_deref(), Some("Newer"));
+        assert_eq!(get_str(&fields, "custom").as_deref(), Some("keep"));
+        assert!(crate::lens::Index::load(&vault).entries.is_empty());
+    }
+
+    #[test]
+    fn same_title_never_overwrites_another_project() {
+        for shared in [false, true] {
+            let dir = tempfile::tempdir().unwrap();
+            if shared {
+                create_shared(dir.path());
+            } else {
+                create_starter(dir.path());
+            }
+            let vault = Vault::detect(dir.path().to_owned(), Some("Claude".into())).unwrap();
+            let save = |title, body, project, tags: &[String]| {
+                vault.save_memory(
+                    title,
+                    body,
+                    Kind::Core,
+                    Importance::Medium,
+                    tags,
+                    &[],
+                    project,
+                )
+            };
+            let first = save("Current", "Atlas payload", Some("Atlas"), &[]).unwrap();
+            let file = dir.path().join(&first.path);
+            let original = fs::read(&file).unwrap();
+            assert!(save("Current", "Wrong", Some("Boreal"), &[]).is_err());
+            assert!(save(&first.title, "Wrong", None, &["project/boreal".into()]).is_err());
+            assert_eq!(fs::read(file).unwrap(), original);
+            let same = save("Current", "Updated", Some("atlas"), &[]).unwrap();
+            assert_eq!(same.path, first.path);
+            let tagged = save(
+                "Tagged",
+                "History",
+                None,
+                &["project/atlas".into(), "superseded".into()],
+            )
+            .unwrap();
+            assert!(save("Tagged", "Wrong", Some("Boreal"), &[]).is_err());
+            let again = save("Tagged", "Revised", None, &[]).unwrap();
+            assert_eq!(again.path, tagged.path);
+            assert_eq!(again.metadata.tags, tagged.metadata.tags);
+        }
     }
 
     #[test]

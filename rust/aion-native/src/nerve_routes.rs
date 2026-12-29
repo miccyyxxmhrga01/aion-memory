@@ -118,9 +118,137 @@ impl Network {
     }
 }
 
+/// A reusable tree for drawing many links at once. Home still uses the
+/// shortest-path tree rooted at the hovered memory. For the lens we share a
+/// spine root so the common portions of different paths can be drawn just once.
+pub struct Bundle {
+    points: Vec<Vec3>,
+    offsets: Vec<usize>,
+    parents: Vec<Option<Parent>>,
+}
+
+#[derive(Clone, Copy)]
+struct Parent {
+    index: usize,
+    visible: bool,
+}
+
+impl Network {
+    pub fn bundle(&self) -> Bundle {
+        let root = self
+            .points
+            .iter()
+            .enumerate()
+            .min_by(|(_, a), (_, b)| {
+                a.dist_sq(Vec3::default())
+                    .total_cmp(&b.dist_sq(Vec3::default()))
+            })
+            .map(|(i, _)| i)
+            .unwrap_or(0);
+        Bundle {
+            points: self.points.clone(),
+            offsets: self.offsets.clone(),
+            parents: self
+                .tree(root)
+                .into_iter()
+                .map(|step| {
+                    step.map(|(index, core, _)| Parent {
+                        index,
+                        visible: core.is_some(),
+                    })
+                })
+                .collect(),
+        }
+    }
+}
+
+impl Bundle {
+    pub fn branch(&self, thread: usize, tip: Vec3) -> Vec<usize> {
+        let start = self.offsets[thread];
+        let Some(offset) = self.points[start..self.offsets[thread + 1]]
+            .iter()
+            .position(|p| *p == tip)
+        else {
+            return Vec::new();
+        };
+        std::iter::successors(Some(start + offset), |&i| self.parents[i].map(|p| p.index)).collect()
+    }
+
+    pub fn point(&self, index: usize) -> Vec3 {
+        self.points[index]
+    }
+
+    // Junctions are traversable but invisible. Return independent segments so
+    // the renderer cannot bridge a gap between the two surrounding threads.
+    pub fn route<'a>(
+        &'a self,
+        a: &'a [usize],
+        b: &'a [usize],
+    ) -> impl Iterator<Item = (usize, usize)> + 'a {
+        let shared = a
+            .iter()
+            .rev()
+            .zip(b.iter().rev())
+            .take_while(|(i, j)| i == j)
+            .count();
+        let (na, nb) = if shared == 0 {
+            (0, 0)
+        } else {
+            (a.len() - shared, b.len() - shared)
+        };
+        let segment = move |&i: &usize| {
+            let parent = self.parents[i]?;
+            parent.visible.then_some((i, parent.index))
+        };
+        a[..na].iter().filter_map(segment).chain(
+            b[..nb]
+                .iter()
+                .rev()
+                .filter_map(segment)
+                .map(|(i, j)| (j, i)),
+        )
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn thread(xs: &[f32]) -> Thread {
+        Thread {
+            region: crate::sculpture::Region::Nerve,
+            color: 0,
+            weight: 1.,
+            points: xs.iter().map(|&x| Vec3::new(x, 0., 0.)).collect(),
+            fibers: vec![],
+        }
+    }
+
+    #[test]
+    fn route_stops_at_shared_junction_and_handles_ancestor() {
+        let bundle = Network::new(&[thread(&[-40., -20., 0., 20., 40.])]).bundle();
+        let a = bundle.branch(0, bundle.point(0));
+        let b = bundle.branch(0, bundle.point(3));
+        let ancestor = bundle.branch(0, bundle.point(1));
+        assert_eq!(
+            bundle.route(&a, &b).collect::<Vec<_>>(),
+            [(0, 1), (1, 2), (2, 3)]
+        );
+        assert_eq!(bundle.route(&a, &ancestor).collect::<Vec<_>>(), [(0, 1)]);
+        assert_eq!(bundle.route(&ancestor, &a).collect::<Vec<_>>(), [(1, 0)]);
+        assert!(bundle.route(&a, &a).next().is_none());
+        assert!(bundle.route(&[0, 1], &[4, 3]).next().is_none());
+    }
+
+    #[test]
+    fn nearby_threads_do_not_draw_a_junction_even_for_consecutive_indices() {
+        let bundle = Network::new(&[thread(&[-40., 0.]), thread(&[5., 40.])]).bundle();
+        let a = bundle.branch(0, bundle.point(0));
+        let b = bundle.branch(1, bundle.point(3));
+        assert_eq!(bundle.route(&a, &b).collect::<Vec<_>>(), [(0, 1), (2, 3)]);
+        assert_eq!(bundle.route(&b, &a).collect::<Vec<_>>(), [(3, 2), (1, 0)]);
+    }
+
     #[test]
     fn all_branches_reach_the_spine() {
         let threads = crate::sculpture::make_sculpture();

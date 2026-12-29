@@ -153,29 +153,13 @@ pub fn compute_insights(
     project_filter: Option<&str>,
     tag_filter: Option<&str>,
 ) -> MemoryInsights {
-    let pf = project_filter
-        .map(|s| s.trim().to_lowercase())
-        .filter(|s| !s.is_empty());
     let tf = tag_filter
         .map(|s| s.trim().trim_start_matches('#').to_lowercase())
         .filter(|s| !s.is_empty());
 
     let notes: Vec<Note> = vault
-        .scan_notes()
-        .into_iter()
-        .filter(|n| {
-            if let Some(ref p) = pf {
-                if !note_projects(n).iter().any(|np| np.to_lowercase() == *p) {
-                    return false;
-                }
-            }
-            if let Some(ref t) = tf {
-                if !n.metadata.tags.iter().any(|nt| nt == t) {
-                    return false;
-                }
-            }
-            true
-        })
+        .scoped_notes(project_filter)
+        .filter(|n| tf.as_ref().is_none_or(|tag| n.metadata.tags.contains(tag)))
         .collect();
 
     let mut days: BTreeMap<String, usize> = BTreeMap::new();

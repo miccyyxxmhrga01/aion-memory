@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod brand;
 mod cortex_wgpu;
 mod memory_info;
 mod nerve_routes;
@@ -12,7 +13,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use aion_core::{
-    automatic, compile_context_pack, sources, CaptureStatus, Vault, VaultMode, VaultSnapshot,
+    automatic, sources, CaptureStatus, Vault, VaultMode, VaultSnapshot,
     VaultWatcher,
 };
 use eframe::egui::{self, Align2, CornerRadius, Frame, Margin, RichText, Stroke};
@@ -160,6 +161,7 @@ struct AionApp {
     sources: SourcesState,
     projects: ProjectsState,
     connect: ConnectState,
+    lens: views::lens::Lens,
     profile: ProfileState,
     new_memory: NewMemoryState,
     history_modal: HistoryModalState,
@@ -184,7 +186,7 @@ impl AionApp {
 
         let (shared_path, starter_path) = Vault::detect_pair();
         let threads = Arc::new(sculpture::make_sculpture());
-        cortex_wgpu::install(cc, &threads);
+        let routes = cortex_wgpu::install(cc, &threads);
         let snapshot = vault.snapshot();
         let source_threads: Vec<(String, String)> = sources::summaries(&vault)
             .into_iter()
@@ -230,6 +232,7 @@ impl AionApp {
             sources: SourcesState::default(),
             projects: ProjectsState::default(),
             connect: ConnectState::default(),
+            lens: views::lens::Lens::new(routes),
             profile: ProfileState::default(),
             new_memory: NewMemoryState::default(),
             history_modal: HistoryModalState::default(),
@@ -243,6 +246,15 @@ impl AionApp {
             last_frame: Instant::now(),
             last_ram_check: Instant::now(),
             cached_ram_mb: memory_info::process_ram_mb(),
+        }
+    }
+
+    fn open_lens(&mut self) {
+        if self.drawer.editing && self.drawer.open {
+            self.push_toast("Finish editing before opening Context Lens.", true);
+        } else {
+            self.drawer.open = false;
+            self.active_view = AppView::Lens;
         }
     }
 
@@ -274,7 +286,7 @@ impl AionApp {
             .collect();
         self.rebuild_placed();
         self.organize.invalidate();
-        self.connect.invalidate();
+        self.lens.invalidate();
         self.sources.invalidate();
         self.projects.invalidate();
     }
@@ -299,6 +311,7 @@ impl AionApp {
             self.vault = new_vault;
             self.drawer = DrawerState::default();
             self.profile = ProfileState::default();
+            self.lens.reset_vault();
             self.explore = ExploreState::default();
             self.sources = SourcesState::default();
             self.history_modal = HistoryModalState::default();
@@ -396,10 +409,16 @@ impl eframe::App for AionApp {
             || self.history_modal.open
             || self.import_modal.open;
 
-        if !modal_open && ctx.input(|i| i.modifiers.ctrl && i.key_pressed(egui::Key::K)) {
-            self.search_open = true;
-            modal_open = true;
-            self.search_query.clear();
+        // Inspect the key event itself. Ctrl can already have been released by
+        // the time the next frame is rendered, especially during map transitions.
+        if !modal_open && ctx.input_mut(|i| i.consume_key(egui::Modifiers::CTRL, egui::Key::K)) {
+            if self.active_view == AppView::Lens {
+                self.lens.focus_search();
+            } else {
+                self.search_open = true;
+                modal_open = true;
+                self.search_query.clear();
+            }
         }
 
         if !modal_open
@@ -435,16 +454,12 @@ impl eframe::App for AionApp {
             ) {
                 match act {
                     TopBarAction::SelectView(v) => self.active_view = v,
+                    TopBarAction::OpenSearch if self.active_view == AppView::Lens => self.lens.focus_search(),
                     TopBarAction::OpenSearch => {
                         self.search_open = true;
                         self.search_query.clear();
                     }
-                    TopBarAction::CopyContext => {
-                        let pack = compile_context_pack(&self.vault);
-                        ctx.copy_text(pack.markdown);
-                        self.copied_until = Some(now + Duration::from_secs(2));
-                        self.push_toast("Context pack copied to clipboard.", false);
-                    }
+                    TopBarAction::CopyContext => self.open_lens(),
                     TopBarAction::OpenNewMemory => self.new_memory.open = true,
                     TopBarAction::OpenSettings => {
                         self.cached_ram_mb = memory_info::process_ram_mb();
@@ -495,6 +510,7 @@ impl eframe::App for AionApp {
                             self.projects.selected_project = name;
                             self.active_view = AppView::Projects;
                         }
+                        HomeAction::OpenLens => self.open_lens(),
                         HomeAction::OpenExplore => self.active_view = AppView::Explore,
                         HomeAction::OpenNewMemory => self.new_memory.open = true,
                         HomeAction::OpenTools => self.tools_open = true,
@@ -551,6 +567,12 @@ impl eframe::App for AionApp {
                     &mut self.organize,
                 ) {
                     match act {
+                        OrganizeAction::ReviewContext(name) => {
+                            self.open_lens();
+                            if self.active_view == AppView::Lens {
+                                self.lens.project(name);
+                            }
+                        }
                         OrganizeAction::OpenNote(path) => self.drawer.open_note(&self.vault, &path),
                         OrganizeAction::HighlightPaths(paths) => {
                             self.cortex.highlighted_paths = paths.into_iter().collect();
@@ -593,6 +615,12 @@ impl eframe::App for AionApp {
                     show_projects(ctx, &pal, &self.vault, &self.snapshot, &mut self.projects)
                 {
                     match act {
+                        ProjectsAction::ReviewContext(name) => {
+                            self.open_lens();
+                            if self.active_view == AppView::Lens {
+                                self.lens.project(name);
+                            }
+                        }
                         ProjectsAction::OpenNote(path) => self.drawer.open_note(&self.vault, &path),
                         ProjectsAction::AddProjectNote(proj) => {
                             self.new_memory.open = true;
@@ -605,9 +633,32 @@ impl eframe::App for AionApp {
             AppView::Profile => {
                 show_profile(ctx, &pal, &self.vault, &self.snapshot, &mut self.profile);
             }
+            AppView::Lens => {
+                use views::lens::Action;
+                match self.lens.show(ctx, &pal, &self.vault, &self.snapshot, &self.placed, self.cortex.paused) {
+                    Some(Action::Original(path)) => {
+                        self.active_view = AppView::Memories;
+                        self.drawer.open_note(&self.vault, &path);
+                    }
+                    Some(Action::Copied) => {
+                        self.copied_until = Some(now + Duration::from_secs(2));
+                        self.push_toast("Reviewed context copied.", false);
+                    }
+                    Some(Action::Changed) => {
+                        self.reload_vault();
+                        self.push_toast("Memories changed. Review the updated selection before copying.", true);
+                    }
+                    Some(Action::Map(paths)) => {
+                        self.cortex.highlighted_paths = paths;
+                        self.active_view = AppView::Home;
+                    }
+                    None => {}
+                }
+            }
             AppView::Connect => {
                 if let Some(act) = show_connect(ctx, &pal, &self.vault, &mut self.connect) {
                     match act {
+                        ConnectAction::OpenLens => self.open_lens(),
                         ConnectAction::Copied(msg) => self.push_toast(msg, false),
                     }
                 }

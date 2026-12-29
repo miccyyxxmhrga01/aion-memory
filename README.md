@@ -1,14 +1,14 @@
 <div align="center">
 
-<img src="web/src/assets/aion.svg" width="88" height="88" alt="Aion Memory Logo" />
+<img src="docs/aion-native.svg" width="88" height="88" alt="Aion Memory Logo" />
 
 # Aion Memory
 
 **Share Markdown notes across AI assistants and explore their connections in 3D.**
 
-[**Download Aion Native for Windows x64 (MSI)**](https://github.com/miccyyxxmhrga01/aion-memory/releases/download/native-v0.1.0/Aion-Native-0.1.0-x64.msi)
+[**Download Aion Native for Windows x64 (MSI)**](https://github.com/miccyyxxmhrga01/aion-memory/releases/download/native-v0.2.0/Aion-Native-0.2.0-x64.msi)
 
-[Release notes for v0.1.0](https://github.com/miccyyxxmhrga01/aion-memory/releases/tag/native-v0.1.0) · [SHA-256 checksum](https://github.com/miccyyxxmhrga01/aion-memory/releases/download/native-v0.1.0/Aion-Native-0.1.0-x64.msi.sha256)
+[Release notes for v0.2.0](https://github.com/miccyyxxmhrga01/aion-memory/releases/tag/native-v0.2.0) · [SHA-256 checksum](https://github.com/miccyyxxmhrga01/aion-memory/releases/download/native-v0.2.0/Aion-Native-0.2.0-x64.msi.sha256)
 
 [![Rust](https://img.shields.io/badge/Rust-eframe%20%2B%20wgpu-38bdf8?style=flat-square&labelColor=0f172a)](rust/aion-native/Cargo.toml)
 [![MCP](https://img.shields.io/badge/MCP-stdio-a855f7?style=flat-square&labelColor=0f172a)](rust/aion-core/src/mcp.rs)
@@ -27,15 +27,23 @@
 
 ![Aion Native dashboard showing the 3D memory map, recent notes, top projects, assistant contributions and weekly activity](docs/aion-native-dashboard.jpg)
 
-*Aion Native 0.1.0 on Windows with 124 sample memories.*
+*Aion Native 0.2.0 on Windows with 124 sample memories.*
+
+Open [**Context Lens**](docs/context-lens.md) to choose a project and explore its memories in **Galaxies** or **Brain**. Select a star to see its source and linked notes. Search, filter by domain or omit individual results, then choose **Review context** to see exactly what will be copied.
+
+![Aion Native Context Lens showing color-coded domains and linked notes in a sample project](docs/aion-native-galaxies.jpg)
+
+*The sample vault uses explicit domain tags. Your map reflects the tags and links in your own notes.*
 
 ## Quick Start
 
 ### Aion Native for Windows x64
 
-1. [Download the Windows installer](https://github.com/miccyyxxmhrga01/aion-memory/releases/download/native-v0.1.0/Aion-Native-0.1.0-x64.msi) and run it. This release is unsigned, so Windows may show an unknown publisher warning.
+1. [Download the Windows installer](https://github.com/miccyyxxmhrga01/aion-memory/releases/download/native-v0.2.0/Aion-Native-0.2.0-x64.msi) and run it. This release is unsigned, so Windows may show an unknown publisher warning.
 2. Open **Aion Native** from the Start menu. The MSI installs for your Windows account and includes the native app and MCP server. You can keep the earlier WebView2 app installed alongside it.
 3. Aion looks for your configured vault first. If you’re starting fresh, the Start menu shortcut opens an empty vault in `%LOCALAPPDATA%\Programs\Aion Native\vault`. Select **+ New memory** and save a note to see it on the map.
+
+After upgrading, reconnect any running MCP clients to load the new server. The [Context Lens guide](docs/context-lens.md) explains project-scoped retrieval and when tools can still access the full vault.
 
 To switch vaults, run this in PowerShell and select the folder containing `Memory Index.md`, `Memories` and `Sessions`, or choose a [starter vault](vault/).
 
@@ -385,7 +393,7 @@ Search with `search_memories(query="Atlas", tag="outputs")` and pass the matchin
 
 ### Gemini Desktop and ChatGPT Desktop
 
-In the Windows app select **Connect → Assistants**, then choose **Gemini** or **ChatGPT**. The client-specific **Copy instructions** button copies a formatting prompt without any of your notes. **Copy context** is separate and includes vault data.
+In the Windows app select **Connect → Assistants**, then choose **Gemini** or **ChatGPT**. The client-specific **Copy instructions** button copies a formatting prompt without any of your notes. In Aion Native, **Copy context** opens Context Lens. **Copy reviewed context** copies your reviewed selection to the clipboard.
 
 - **ChatGPT Desktop with local tools:** The [ChatGPT desktop app and Codex share MCP configuration](https://learn.chatgpt.com/docs/extend/mcp) on the same host. Keep the existing Aion server. In a local Work session that can call it, use `capture_memory` with `client: "ChatGPT"` alongside `memory` for attribution. Codex sessions leave `client` out. Restart the connection or start a new local session after updating the server. Tool access varies by mode.
 - **Gemini Desktop and other chats without local MCP:** Paste the instructions into a new chat. When the assistant proposes a fact, review the JSON block and copy it. Press **Ctrl+V** on **Home** or **Connect** in the Aion Windows app to save the fact. The app accepts a single marked block, including a JSON code fence, while the shared vault and Smart Auto-Memory are enabled. Aion never reads desktop chat histories or watches the clipboard. The [Gemini connected app setup](https://support.google.com/gemini/answer/17209137?hl=en) is separate and uses a server URL.

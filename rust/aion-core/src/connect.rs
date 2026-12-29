@@ -3,7 +3,8 @@ use std::path::Path;
 use chrono::Local;
 use serde_json::json;
 
-use crate::notes::{Importance, Kind, Note, VaultMode};
+use crate::lens::{Filter, Index, Scope};
+use crate::notes::VaultMode;
 use crate::vault::Vault;
 
 #[derive(Debug, Clone)]
@@ -22,143 +23,39 @@ pub struct ContextPack {
     pub updated_at: String,
 }
 
-fn format_notes_block(notes: &[&Note]) -> String {
-    let mut parts = Vec::with_capacity(notes.len());
-    for note in notes {
-        let mut meta = vec![
-            format!("path: `{}`", note.path),
-            format!("importance: {}", note.metadata.importance.as_str()),
-        ];
-        if !note.metadata.tags.is_empty() {
-            let t = note
-                .metadata
-                .tags
-                .iter()
-                .map(|tag| format!("#{tag}"))
-                .collect::<Vec<_>>()
-                .join(", ");
-            meta.push(format!("tags: {t}"));
-        }
-        if let Some(ref a) = note.assistant {
-            meta.push(format!("assistant: {a}"));
-        }
-        if let Some(ref p) = note.project {
-            meta.push(format!("project: {p}"));
-        }
-        parts.push(format!(
-            "### {}\n_{}_\n\n{}",
-            note.display_title,
-            meta.join(" · "),
-            note.content.trim()
-        ));
-    }
-    parts.join("\n\n")
-}
-
-/// Compile a ready-to-paste Context Pack for web AI chats (ChatGPT, Gemini, Claude).
+/// Compatibility entry point for callers without a project selector. Never
+/// mix scopes or implicitly include profile, rules or recently viewed projects.
+/// Native interactive exports use the user's explicit Filter and Index::preview.
 pub fn compile_context_pack(vault: &Vault) -> ContextPack {
-    let updated_at = Local::now().format("%Y-%m-%dT%H:%M:%S%:z").to_string();
-    let vault_name = vault
-        .root()
-        .file_name()
-        .and_then(|s| s.to_str())
-        .unwrap_or("vault");
-    let mut blocks = vec![format!(
-        "# Aion Memory Context Pack\n_Mode: {} · Vault: {vault_name} · Generated: {updated_at}_",
-        vault.mode().as_str()
-    )];
-    let mut sections = Vec::new();
-
-    if vault.mode() == VaultMode::Shared {
-        for filename in ["About Me.md", "Rules & Instructions.md"] {
-            if let Ok(note) = vault.read_memory(filename) {
-                let content = note.content.trim();
-                if !content.is_empty() {
-                    let title = filename.trim_end_matches(".md");
-                    let block = format!("## {title}\n\n{content}");
-                    sections.push(PackSection {
-                        title: title.to_string(),
-                        count: 1,
-                        char_count: block.len(),
-                    });
-                    blocks.push(block);
-                }
-            }
-        }
-    }
-
-    let notes = vault.scan_notes();
-
-    let high_core: Vec<&Note> = notes
-        .iter()
-        .filter(|n| n.metadata.kind == Kind::Core && n.metadata.importance == Importance::High)
-        .collect();
-    if !high_core.is_empty() {
-        let block = format!(
-            "## High-Priority Core Memories\n\n{}",
-            format_notes_block(&high_core)
-        );
-        sections.push(PackSection {
-            title: "High-Priority Core Memories".into(),
-            count: high_core.len(),
-            char_count: block.len(),
-        });
-        blocks.push(block);
-    }
-
-    let mut active_entities: Vec<&Note> = notes
-        .iter()
-        .filter(|n| n.metadata.kind == Kind::Entity && n.metadata.tags.iter().any(|t| t == "active"))
-        .collect();
-    active_entities.sort_by_key(|n| {
-        let is_proj = n.metadata.tags.iter().any(|t| t == "project");
-        (!is_proj, std::cmp::Reverse(n.mtime_ms))
-    });
-    if !active_entities.is_empty() {
-        let block = format!(
-            "## Active Projects & Entities\n\n{}",
-            format_notes_block(&active_entities)
-        );
-        sections.push(PackSection {
-            title: "Active Projects & Entities".into(),
-            count: active_entities.len(),
-            char_count: block.len(),
-        });
-        blocks.push(block);
-    }
-
-    let recent_sessions: Vec<&Note> = notes
-        .iter()
-        .filter(|n| n.metadata.kind == Kind::Episodic)
-        .take(5)
-        .collect();
-    if !recent_sessions.is_empty() {
-        let block = format!(
-            "## Recent Sessions\n\n{}",
-            format_notes_block(&recent_sessions)
-        );
-        sections.push(PackSection {
-            title: "Recent Sessions".into(),
-            count: recent_sessions.len(),
-            char_count: block.len(),
-        });
-        blocks.push(block);
-    }
-
-    let markdown = format!("{}\n", blocks.join("\n\n").trim());
-    let char_count = markdown.chars().count();
-    let token_estimate = if char_count == 0 {
-        0
-    } else {
-        (char_count + 3) / 4
+    let scope = match vault.mode() {
+        VaultMode::Shared => Scope::Global,
+        VaultMode::Starter => Scope::Unassigned,
     };
-
+    let filter = Filter {
+        scope,
+        ..Default::default()
+    };
+    let index = Index::load(vault);
+    let markdown = index.preview(&filter).unwrap_or_default();
+    let char_count = markdown.chars().count();
+    let sections = index
+        .select(&filter)
+        .into_iter()
+        .map(|id| {
+            let entry = &index.entries[id];
+            PackSection {
+                title: entry.note.display_title.clone(),
+                count: 1,
+                char_count: entry.excerpt().chars().count(),
+            }
+        })
+        .collect();
     ContextPack {
         markdown,
         char_count,
-        token_estimate,
+        token_estimate: char_count.div_ceil(4),
         sections,
-        updated_at,
+        updated_at: Local::now().format("%Y-%m-%dT%H:%M:%S%:z").to_string(),
     }
 }
 
@@ -191,6 +88,7 @@ pub fn desktop_paste_instructions(assistant: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::notes::{Importance, Kind};
     use std::fs;
 
     #[test]
@@ -231,10 +129,7 @@ mod tests {
 
         let cfg = mcp_config_json(Path::new("C:\\aion\\aion-native.exe"), dir.path(), "Claude");
         let parsed: serde_json::Value = serde_json::from_str(&cfg).unwrap();
-        assert_eq!(
-            parsed["mcpServers"]["aion-memory"]["args"][0],
-            "--mcp"
-        );
+        assert_eq!(parsed["mcpServers"]["aion-memory"]["args"][0], "--mcp");
         assert_eq!(
             parsed["mcpServers"]["aion-memory"]["env"]["AION_ASSISTANT"],
             "Claude"

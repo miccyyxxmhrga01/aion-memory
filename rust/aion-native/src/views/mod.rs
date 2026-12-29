@@ -2,6 +2,7 @@ pub mod connect;
 pub mod drawer;
 pub mod explore;
 pub mod home;
+pub mod lens;
 pub mod memories;
 pub mod modals;
 pub mod organize;
@@ -15,6 +16,7 @@ use std::time::Instant;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AppView {
     Home,
+    Lens,
     Explore,
     Memories,
     Organize,
@@ -72,7 +74,7 @@ mod tests {
         )
         .unwrap();
         let snapshot = vault.snapshot();
-        for width in [760., 1149., 1150., 1536.] {
+        for width in [760., 1149., 1150., 1229., 1230., 1280., 1536.] {
             let ctx = Context::default();
             theme::load_fonts(&ctx);
             theme::apply_theme(&ctx, theme::AppTheme::Night);

@@ -14,6 +14,10 @@ try {
     if ($LASTEXITCODE) { throw 'Cargo build failed.' }
     $out = '..\target\installer'
     New-Item -ItemType Directory -Force $out | Out-Null
+    rustc --edition 2021 -O generate-icon.rs -o "$out\generate-icon.exe"
+    if ($LASTEXITCODE) { throw 'Native icon generator compilation failed.' }
+    & "$out\generate-icon.exe" "$out\AionNative.ico"
+    if ($LASTEXITCODE) { throw 'Native icon generation failed.' }
     $license = (Get-Content ..\..\LICENSE) -join '\par '
     Set-Content "$out\License.rtf" "{\rtf1\ansi\fs18 $license}" -Encoding ASCII
     $name = "Aion-Native-$version-x64.msi"

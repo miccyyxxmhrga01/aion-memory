@@ -106,11 +106,12 @@ fn tool_definitions(vault: &Vault) -> Value {
         }),
         json!({
             "name": "search_memories",
-            "description": "Ranked full-text and metadata search across Aion notes.",
+            "description": "Search Aion notes. Use project for active context isolated to a single project.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
                     "query": { "type": "string" },
+                    "project": { "type": "string", "minLength": 1 },
                     "type": { "type": "string", "enum": ["core", "episodic", "entity"] },
                     "tag": { "type": "string" }
                 },
@@ -124,7 +125,7 @@ fn tool_definitions(vault: &Vault) -> Value {
                 "type": "object",
                 "properties": {
                     "query": { "type": "string" },
-                    "project": { "type": "string" },
+                    "project": { "type": "string", "minLength": 1 },
                     "tag": { "type": "string" },
                     "limit": { "type": "integer", "minimum": 1, "maximum": 50 },
                     "mode": { "type": "string", "enum": ["hybrid", "keyword"] }
@@ -160,7 +161,7 @@ fn tool_definitions(vault: &Vault) -> Value {
             "inputSchema": {
                 "type": "object",
                 "properties": {
-                    "project": { "type": "string" },
+                    "project": { "type": "string", "minLength": 1 },
                     "tag": { "type": "string" }
                 }
             }
@@ -306,7 +307,30 @@ fn parse_importance(s: Option<&str>) -> Importance {
     }
 }
 
+// Accept the flat schema and legacy nested requests. An invalid or conflicting
+// project is a request error, never permission to search the whole vault.
+fn project_filter(args: &Value) -> Result<Option<&str>, &'static str> {
+    let mut project: Option<&str> = None;
+    for params in [Some(args), args.get("question"), args.get("filters")].into_iter().flatten() {
+        let Some(raw) = params.get("project") else { continue };
+        let value = raw.as_str().map(str::trim).filter(|s| !s.is_empty())
+            .ok_or("project must be a non-empty string")?;
+        if project.is_some_and(|p| p.to_lowercase() != value.to_lowercase()) {
+            return Err("Conflicting project filters");
+        }
+        project = Some(value);
+    }
+    Ok(project)
+}
+
 fn call_tool(vault: &Vault, name: &str, args: &Value) -> Value {
+    let project = match name {
+        "search_memories" | "ask_aion" | "memory_insights" => match project_filter(args) {
+            Ok(value) => value,
+            Err(error) => return err_text(error),
+        },
+        _ => None,
+    };
     match name {
         "read_memory" => {
             let Some(path) = args.get("path").and_then(|v| v.as_str()) else {
@@ -321,7 +345,7 @@ fn call_tool(vault: &Vault, name: &str, args: &Value) -> Value {
             let query = args.get("query").and_then(|v| v.as_str()).unwrap_or("");
             let kind = parse_kind(args.get("type").and_then(|v| v.as_str()));
             let tag = args.get("tag").and_then(|v| v.as_str());
-            match vault.search_memories(query, kind, tag) {
+            match vault.search_scoped(query, kind, tag, project) {
                 Ok(hits) => ok_json(&hits),
                 Err(e) => err_text(e.to_string()),
             }
@@ -333,10 +357,6 @@ fn call_tool(vault: &Vault, name: &str, args: &Value) -> Value {
                 .or_else(|| args.get("query"))
                 .and_then(|v| v.as_str())
                 .unwrap_or("");
-            let project = qobj
-                .and_then(|q| q.get("project"))
-                .or_else(|| args.get("project"))
-                .and_then(|v| v.as_str());
             let tag = qobj
                 .and_then(|q| q.get("tag"))
                 .or_else(|| args.get("tag"))
@@ -453,10 +473,6 @@ fn call_tool(vault: &Vault, name: &str, args: &Value) -> Value {
         }
         "memory_insights" => {
             let fobj = args.get("filters");
-            let project = fobj
-                .and_then(|f| f.get("project"))
-                .or_else(|| args.get("project"))
-                .and_then(|v| v.as_str());
             let tag = fobj
                 .and_then(|f| f.get("tag"))
                 .or_else(|| args.get("tag"))
@@ -617,5 +633,33 @@ mod tests {
         .unwrap();
         let txt = rel["result"]["content"][0]["text"].as_str().unwrap();
         assert!(txt.contains("same_project"), "got: {txt}");
+    }
+
+    #[test]
+    fn malformed_project_never_falls_back_to_unscoped_search() {
+        let dir = tempfile::tempdir().unwrap();
+        for d in ["Memories", "Sessions"] {
+            fs::create_dir(dir.path().join(d)).unwrap();
+        }
+        fs::write(dir.path().join("Memory Index.md"), "# Shared\n").unwrap();
+        fs::write(dir.path().join("Memories/Elsewhere.md"), "---\nproject: Boreal\n---\nOutsideScope").unwrap();
+        let vault = Vault::detect(dir.path().to_path_buf(), Some("Claude".into())).unwrap();
+        for name in ["ask_aion", "search_memories", "memory_insights"] {
+            for args in [
+                json!({"query":"OutsideScope","project":null}),
+                json!({"query":"OutsideScope","project":" "}),
+                json!({"query":"OutsideScope","project":["Atlas"]}),
+                json!({"query":"OutsideScope","project":"Atlas","question":{"project":"Boreal"}}),
+                json!({"query":"OutsideScope","project":"Atlas","filters":{"project":"Boreal"}}),
+            ] {
+                let response = call_tool(&vault, name, &args);
+                assert_eq!(response["isError"], true, "{name} {args}");
+                assert!(!response.to_string().contains("OutsideScope"));
+            }
+            let args = json!({"query":"OutsideScope","project":"Atlas"});
+            let response = call_tool(&vault, name, &args);
+            assert_eq!(response["isError"], false, "{name} {args}");
+            assert!(!response.to_string().contains("OutsideScope"));
+        }
     }
 }

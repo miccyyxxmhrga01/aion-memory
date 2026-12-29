@@ -1,5 +1,5 @@
 use aion_core::{
-    compile_context_pack, desktop_paste_instructions, mcp_config_json, ContextPack, Vault,
+    desktop_paste_instructions, mcp_config_json, Vault,
     ASSISTANTS,
 };
 use eframe::egui::{self, Align, Frame, Layout, Margin, RichText, ScrollArea, TextEdit};
@@ -7,37 +7,21 @@ use eframe::egui::{self, Align, Frame, Layout, Margin, RichText, ScrollArea, Tex
 use crate::theme::ThemePalette;
 
 pub struct ConnectState {
-    pub pack: Option<ContextPack>,
     pub assistant: String,
     pub paste_assistant: String,
-    pub dirty: bool,
 }
 
 impl Default for ConnectState {
     fn default() -> Self {
         Self {
-            pack: None,
             assistant: "Claude".to_string(),
             paste_assistant: "Gemini".to_string(),
-            dirty: true,
-        }
-    }
-}
-
-impl ConnectState {
-    pub fn invalidate(&mut self) {
-        self.dirty = true;
-    }
-
-    fn ensure_loaded(&mut self, vault: &Vault) {
-        if self.pack.is_none() || self.dirty {
-            self.pack = Some(compile_context_pack(vault));
-            self.dirty = false;
         }
     }
 }
 
 pub enum ConnectAction {
+    OpenLens,
     Copied(String),
 }
 
@@ -47,7 +31,6 @@ pub fn show_connect(
     vault: &Vault,
     state: &mut ConnectState,
 ) -> Option<ConnectAction> {
-    state.ensure_loaded(vault);
     let mut action = None;
 
     egui::CentralPanel::default()
@@ -66,61 +49,12 @@ pub fn show_connect(
             ScrollArea::vertical().show(ui, |ui| {
                 ui.spacing_mut().item_spacing.y = 14.0;
 
-                if let Some(ref pack) = state.pack {
-                    Frame::new().inner_margin(Margin::symmetric(0, 16))
-                        .show(ui, |ui| {
-                            ui.horizontal(|ui| {
-                                ui.vertical(|ui| {
-                                    ui.label(RichText::new("Context pack").size(15.5).strong().color(pal.text));
-                                    ui.label(
-                                        RichText::new(format!(
-                                            "{} chars  ·  ~{} tokens  ·  {} sections",
-                                            pack.char_count, pack.token_estimate, pack.sections.len()
-                                        ))
-                                        .size(12.0)
-                                        .color(pal.text_muted),
-                                    );
-                                });
-                                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                                    if ui
-                                        .add(
-                                            egui::Button::new(
-                                                RichText::new("Copy Context Pack")
-                                                    .size(12.5)
-                                                    .strong()
-                                                    .color(pal.accent),
-                                            ),
-                                        )
-                                        .clicked()
-                                    {
-                                        ctx.copy_text(pack.markdown.clone());
-                                        action = Some(ConnectAction::Copied("Context pack copied.".into()));
-                                    }
-                                    if ui.button("Refresh").clicked() {
-                                        state.dirty = true;
-                                    }
-                                });
-                            });
-                            ui.add_space(8.0);
-                            ui.horizontal_wrapped(|ui| {
-                                for sec in &pack.sections {
-                                    Frame::new().inner_margin(Margin::symmetric(10, 3))
-                                        .show(ui, |ui| {
-                                            ui.label(
-                                                RichText::new(format!("{} ({})", sec.title, sec.count))
-                                                    .size(11.0)
-                                                    .color(pal.accent),
-                                            );
-                                        });
-                                }
-                            });
-                            ui.add_space(8.0);
-                            let mut preview = pack.markdown.clone();
-                            ScrollArea::vertical().id_salt("connect_preview").max_height(140.0).show(ui, |ui| {
-                                ui.add(TextEdit::multiline(&mut preview).frame(false).code_editor().interactive(false).margin(Margin::same(10)).desired_width(f32::INFINITY));
-                            });
-                        });
-                }
+                ui.horizontal_wrapped(|ui| {
+                    if ui.button(RichText::new("Open Context Lens").color(pal.accent)).clicked() {
+                        action = Some(ConnectAction::OpenLens);
+                    }
+                    ui.label("Choose a project and review the exact notes before copying.");
+                });
 
                 Frame::new().inner_margin(Margin::symmetric(0, 16))
                     .show(ui, |ui| {
