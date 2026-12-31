@@ -6,9 +6,9 @@
 
 **Share Markdown notes across AI assistants and explore their connections in 3D.**
 
-[**Download Aion Native for Windows x64 (MSI)**](https://github.com/miccyyxxmhrga01/aion-memory/releases/download/native-v0.2.0/Aion-Native-0.2.0-x64.msi)
+[**Download Aion Native for Windows x64 (MSI)**](https://github.com/miccyyxxmhrga01/aion-memory/releases/download/native-v0.3.0/Aion-Native-0.3.0-x64.msi)
 
-[Release notes for v0.2.0](https://github.com/miccyyxxmhrga01/aion-memory/releases/tag/native-v0.2.0) · [SHA-256 checksum](https://github.com/miccyyxxmhrga01/aion-memory/releases/download/native-v0.2.0/Aion-Native-0.2.0-x64.msi.sha256)
+[Release notes for v0.3.0](https://github.com/miccyyxxmhrga01/aion-memory/releases/tag/native-v0.3.0) · [SHA-256 checksum](https://github.com/miccyyxxmhrga01/aion-memory/releases/download/native-v0.3.0/Aion-Native-0.3.0-x64.msi.sha256)
 
 [![Rust](https://img.shields.io/badge/Rust-eframe%20%2B%20wgpu-38bdf8?style=flat-square&labelColor=0f172a)](rust/aion-native/Cargo.toml)
 [![MCP](https://img.shields.io/badge/MCP-stdio-a855f7?style=flat-square&labelColor=0f172a)](rust/aion-core/src/mcp.rs)
@@ -23,13 +23,13 @@
 
 **Aion Memory** lets Claude, ChatGPT, Codex, Antigravity and Gemini share project decisions, preferences and session handoffs through the Model Context Protocol (MCP). Your notes live in local UTF-8 Markdown files that you can open in Obsidian or any text editor.
 
-**Aion Native** renders the brain, spine and branching nerves in 3D with Rust and wgpu. Hover over a memory to see its connections light up along the nerve fibers. Home shows memory counts, activity and assistant contributions directly on the star field. Open **Memories** to browse notes or **Projects** to pick up a handoff.
+**Aion Native** opens in **Universe**, a 3D map built with Rust and wgpu. Switch between **Galaxies**, **Brain** and **Timeline** to explore the same memories. Hover over a star to highlight linked notes. **Dashboard** still shows memory counts, activity and assistant contributions.
 
 ![Aion Native dashboard showing the 3D memory map, recent notes, top projects, assistant contributions and weekly activity](docs/aion-native-dashboard.jpg)
 
 *Aion Native 0.2.0 on Windows with 124 sample memories.*
 
-Open [**Context Lens**](docs/context-lens.md) to choose a project and explore its memories in **Galaxies** or **Brain**. Select a star to see its source and linked notes. Search, filter by domain or omit individual results, then choose **Review context** to see exactly what will be copied.
+Choose a project in [**Context Lens**](docs/context-lens.md). Focus on a task or connected notes, ask a question to find cited passages, or use **Time Travel** to explore recorded activity. Return to **Live** and choose **Review context** to see exactly what will be copied.
 
 ![Aion Native Context Lens showing color-coded domains and linked notes in a sample project](docs/aion-native-galaxies.jpg)
 
@@ -39,7 +39,7 @@ Open [**Context Lens**](docs/context-lens.md) to choose a project and explore it
 
 ### Aion Native for Windows x64
 
-1. [Download the Windows installer](https://github.com/miccyyxxmhrga01/aion-memory/releases/download/native-v0.2.0/Aion-Native-0.2.0-x64.msi) and run it. This release is unsigned, so Windows may show an unknown publisher warning.
+1. [Download the Windows installer](https://github.com/miccyyxxmhrga01/aion-memory/releases/download/native-v0.3.0/Aion-Native-0.3.0-x64.msi) and run it. This release is unsigned, so Windows may show an unknown publisher warning.
 2. Open **Aion Native** from the Start menu. The MSI installs for your Windows account and includes the native app and MCP server. You can keep the earlier WebView2 app installed alongside it.
 3. Aion looks for your configured vault first. If you’re starting fresh, the Start menu shortcut opens an empty vault in `%LOCALAPPDATA%\Programs\Aion Native\vault`. Select **+ New memory** and save a note to see it on the map.
 

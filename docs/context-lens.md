@@ -1,6 +1,6 @@
 # Context Lens
 
-These steps describe the local Rust build with the Universe workspace. The published Windows 0.2.0 build uses the earlier Context Lens.
+These steps describe the Universe workspace in [Aion Native 0.3.0 for Windows](https://github.com/miccyyxxmhrga01/aion-memory/releases/tag/native-v0.3.0).
 
 ## Prepare a handoff
 
