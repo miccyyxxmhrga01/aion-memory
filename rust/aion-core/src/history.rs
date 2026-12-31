@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -5,7 +6,8 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
-use crate::notes::{MemoryError, Note, Result};
+use crate::lens::{classify, Scope};
+use crate::notes::{get_str, get_tags, split_frontmatter, MemoryError, Note, Result};
 use crate::vault::{atomic_write, validate_plain_entry, Vault};
 
 pub const MAX_VERSIONS: usize = 20;
@@ -234,6 +236,63 @@ pub fn list_versions(vault: &Vault, rel_path: &str) -> Result<Vec<HistoryEntry>>
     list_versions_in_dir(&dir, vault, rel_path)
 }
 
+/// Look up edit times for an existing lens selection without rereading the vault.
+/// Disabled history returns None. Only one archive is decoded at a time, and no
+/// historical text is passed to the graph or to context export.
+pub fn revision_times<'a>(
+    vault: &Vault,
+    notes: impl IntoIterator<Item = &'a Note>,
+) -> Option<BTreeMap<&'a str, Result<Vec<DateTime<Utc>>>>> {
+    revision_times_in_dir(&default_history_dir().ok()?, vault, notes)
+}
+
+fn revision_times_in_dir<'a>(
+    dir: &Path,
+    vault: &Vault,
+    notes: impl IntoIterator<Item = &'a Note>,
+) -> Option<BTreeMap<&'a str, Result<Vec<DateTime<Utc>>>>> {
+    if !is_enabled_in_dir(dir, vault) {
+        return None;
+    }
+    let mut times = BTreeMap::new();
+    for note in notes {
+        let versions = load_archive(&archive_path(dir, vault, note));
+        if !matches!(&versions, Ok(v) if v.is_empty()) {
+            times.insert(
+                note.path.as_str(),
+                versions.and_then(|v| scoped_times(note, v)),
+            );
+        }
+    }
+    Some(times)
+}
+
+fn scoped_times(current: &Note, versions: Vec<StoredVersion>) -> Result<Vec<DateTime<Utc>>> {
+    let Some((scope, _)) = classify(current) else {
+        return Ok(Vec::new());
+    };
+    // Archive keys do not include the project. Recheck each older version
+    // against the same rules that admitted the current note to Context Lens.
+    let mut archived = current.clone();
+    let mut times = Vec::new();
+    for version in versions {
+        let (fields, _) = split_frontmatter(&version.markdown)?;
+        archived.project = get_str(&fields, "project");
+        archived.metadata.tags = get_tags(&fields);
+        archived.markdown = version.markdown;
+        if let Some((prior, _)) = classify(&archived) {
+            let same = match (&prior, &scope) {
+                (Scope::Project(a), Scope::Project(b)) => a.to_lowercase() == b.to_lowercase(),
+                _ => prior == scope,
+            };
+            if same {
+                times.push(version.saved_at);
+            }
+        }
+    }
+    Ok(times)
+}
+
 pub(crate) fn list_versions_in_dir(
     dir: &Path,
     vault: &Vault,
@@ -322,6 +381,46 @@ mod tests {
             fs::create_dir_all(root.join(folder)).unwrap();
         }
         Vault::detect(root.to_path_buf(), None).unwrap()
+    }
+
+    #[test]
+    fn timeline_respects_history_setting_scope_and_integrity() {
+        let vault_dir = tempfile::tempdir().unwrap();
+        let hist_dir = tempfile::tempdir().unwrap();
+        let vault = make_starter(vault_dir.path());
+        let path = "01_Core_Memory/Plan.md";
+        fs::write(
+            vault.root().join(path),
+            "---\nproject: Atlas\n---\nCurrent plan",
+        )
+        .unwrap();
+        let current = vault.read_memory(path).unwrap();
+        let versions = [
+            "project: Boreal",
+            "project: Atlas\nstatus: retired",
+            "project: Atlas\ntags: [project/boreal]",
+            "tags: [project/atlas]",
+            "project: ATLAS",
+        ]
+        .into_iter()
+        .enumerate()
+        .map(|(day, fields)| StoredVersion {
+            saved_at: DateTime::from_timestamp(day as i64 * 86_400, 0).unwrap(),
+            markdown: format!("---\n{fields}\n---\nPrevious plan"),
+        })
+        .collect::<Vec<_>>();
+        let archive = archive_path(hist_dir.path(), &vault, &current);
+        let timeline = || revision_times_in_dir(hist_dir.path(), &vault, [&current]);
+        set_enabled_in_dir(hist_dir.path(), &vault, true).unwrap();
+        assert!(timeline().unwrap().is_empty());
+        write_archive(&archive, &versions).unwrap();
+        let dates = timeline().unwrap().remove(path).unwrap().unwrap();
+        assert_eq!(dates, [versions[3].saved_at, versions[4].saved_at]);
+        set_enabled_in_dir(hist_dir.path(), &vault, false).unwrap();
+        assert!(timeline().is_none());
+        fs::write(archive, "broken").unwrap();
+        set_enabled_in_dir(hist_dir.path(), &vault, true).unwrap();
+        assert!(timeline().unwrap()[path].is_err());
     }
 
     #[test]

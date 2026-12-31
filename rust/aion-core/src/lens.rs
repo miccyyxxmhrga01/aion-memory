@@ -3,7 +3,9 @@ use crate::{
     notes::{get_str, split_frontmatter},
     Kind, Note, Vault,
 };
+use chrono::{DateTime, NaiveDate, NaiveDateTime};
 use regex::Regex;
+use serde_yaml_ng::Mapping;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::OnceLock;
 
@@ -110,10 +112,14 @@ pub(crate) fn withheld_marker(value: &str) -> bool {
 }
 
 // Unknown status, ambiguous scope and inferred instructions must not become active context.
-fn classify(note: &Note) -> Option<(Scope, String)> {
+pub(crate) fn classify(note: &Note) -> Option<(Scope, String)> {
     let (fm, _) = split_frontmatter(&note.markdown).ok()?;
-    let key = |k: &str| get_str(&fm, k).unwrap_or_default().to_lowercase();
-    for (field, value) in &fm {
+    classify_fields(note, &fm)
+}
+
+fn classify_fields(note: &Note, fm: &Mapping) -> Option<(Scope, String)> {
+    let key = |k: &str| get_str(fm, k).unwrap_or_default().to_lowercase();
+    for (field, value) in fm {
         let raw = field.as_str()?;
         let name = raw.trim().to_ascii_lowercase().replace(['-', '_'], "");
         match name.as_str() {
@@ -211,7 +217,7 @@ fn classify(note: &Note) -> Option<(Scope, String)> {
     if !origin.is_empty() && !origin.contains(['[', ']', '/', '\\', '\n']) {
         evidence.push(origin);
     }
-    if let Some(s) = get_str(&fm, "status") {
+    if let Some(s) = get_str(fm, "status") {
         evidence.push(s);
     }
     if let Some(v) = fm.get("confidence") {
@@ -229,23 +235,48 @@ fn classify(note: &Note) -> Option<(Scope, String)> {
 
 /// Isolate before ranking, embeddings or extracting cited passages. Keep source
 /// line numbers, but never index unreviewed frontmatter values as note text.
-pub(crate) fn project_note(mut note: Note, project: &str) -> Option<Note> {
+pub(crate) fn project_note(note: Note, project: &str) -> Option<Note> {
     let (Scope::Project(name), _) = classify(&note)? else {
         return None;
     };
     if name.to_lowercase() != project.trim().to_lowercase() {
         return None;
     }
+    passage_note(note, Some(name))
+}
+
+fn passage_note(mut note: Note, project: Option<String>) -> Option<Note> {
     let markdown = note.markdown.replace("\r\n", "\n").replace('\r', "\n");
     let prefix = markdown.trim_end().strip_suffix(&note.content)?;
     let preceding = prefix.bytes().filter(|c| *c == b'\n').count();
     note.content = without_links(&note.content);
     note.markdown = format!("{}{}", "\n".repeat(preceding), note.content);
-    note.project = Some(name);
+    note.project = project;
     Some(note)
 }
 
+fn parse_date(value: &str) -> Option<NaiveDate> {
+    value
+        .parse()
+        .ok()
+        .or_else(|| {
+            DateTime::parse_from_rfc3339(value)
+                .ok()
+                .map(|t| t.date_naive())
+        })
+        .or_else(|| value.parse::<NaiveDateTime>().ok().map(|t| t.date()))
+        .or_else(|| {
+            NaiveDateTime::parse_from_str(value, "%F %T")
+                .ok()
+                .map(|t| t.date())
+        })
+}
+
 pub struct Entry {
+    /// Only dates actually recorded by the author. Note metadata may fall back
+    /// to file modification time when a vault is copied or dates are invalid.
+    pub created: Option<NaiveDate>,
+    pub updated: Option<NaiveDate>,
     pub note: Note,
     pub scope: Scope,
     pub domains: Vec<String>,
@@ -255,6 +286,12 @@ pub struct Entry {
 }
 
 impl Entry {
+    pub fn activity_label(&self) -> String {
+        self.updated
+            .or(self.created)
+            .map_or_else(|| "Undated".to_owned(), |d| d.to_string())
+    }
+
     /// The same body that will appear in the reviewed context pack.
     pub fn excerpt(&self) -> &str {
         // The display title is already shown above the note and its citation.
@@ -292,7 +329,11 @@ impl Index {
             .map(|p| (p.to_lowercase(), p.clone()))
             .collect();
         for note in notes {
-            let Some((mut scope, evidence)) = classify(&note) else {
+            let Ok((fm, _)) = split_frontmatter(&note.markdown) else {
+                index.withheld += 1;
+                continue;
+            };
+            let Some((mut scope, evidence)) = classify_fields(&note, &fm) else {
                 index.withheld += 1;
                 continue;
             };
@@ -315,7 +356,12 @@ impl Index {
                 body
             )
             .to_lowercase();
+            let field = |key| get_str(&fm, key).as_deref().and_then(parse_date);
+            let created = field("created").or_else(|| field("date"));
+            let updated = field("updated").filter(|d| created.is_none_or(|c| *d >= c));
             index.entries.push(Entry {
+                created,
+                updated,
                 note,
                 scope,
                 domains,
@@ -341,11 +387,40 @@ impl Index {
             .collect()
     }
     pub fn preview(&self, f: &Filter) -> Option<String> {
-        if f.scope == Scope::Universe {
-            return None;
-        }
-        let ids = self.select(f);
-        if ids.is_empty() {
+        self.render_preview(f, self.select(f))
+    }
+
+    fn selected_paths(&self, f: &Filter, paths: &BTreeSet<String>) -> Vec<usize> {
+        let mut ids = self.select(f);
+        ids.retain(|&i| paths.contains(&self.entries[i].note.path));
+        ids
+    }
+
+    pub(crate) fn passages(&self, f: &Filter, paths: &BTreeSet<String>) -> Vec<Note> {
+        self.selected_paths(f, paths)
+            .into_iter()
+            .filter_map(|i| {
+                let entry = &self.entries[i];
+                if entry.body.is_empty() {
+                    return None;
+                }
+                let project = match &entry.scope {
+                    Scope::Project(name) => Some(name.clone()),
+                    _ => None,
+                };
+                passage_note(entry.note.clone(), project)
+            })
+            .collect()
+    }
+
+    /// Recheck eligibility on the current index. Focus or citations can narrow
+    /// a selection, but paths alone never grant permission to export a note.
+    pub fn preview_paths(&self, f: &Filter, paths: &BTreeSet<String>) -> Option<String> {
+        self.render_preview(f, self.selected_paths(f, paths))
+    }
+
+    fn render_preview(&self, f: &Filter, ids: Vec<usize>) -> Option<String> {
+        if f.scope == Scope::Universe || ids.is_empty() {
             return None;
         }
         let prefix = if matches!(f.scope, Scope::Project(_)) {
@@ -370,7 +445,7 @@ impl Index {
                 n.display_title,
                 n.path,
                 n.assistant.as_deref().unwrap_or("Local"),
-                n.metadata.updated,
+                e.activity_label(),
                 e.domains.join(", "),
                 provenance,
                 e.excerpt()
@@ -555,6 +630,126 @@ mod tests {
             .search_memories("RETIREDONLY", None, None)
             .unwrap()
             .is_empty());
+    }
+    #[test]
+    fn ask_and_preview_recheck_paths_scope_exclusions_and_current_status() {
+        let (_tmp, v) = fixture();
+        let paths: BTreeSet<_> = v.scan_notes().into_iter().map(|n| n.path).collect();
+        let mut f = Filter {
+            scope: Scope::Project("Atlas".into()),
+            ..Default::default()
+        };
+        let ix = Index::load(&v);
+        let selected = "Memories/Atlas print.md";
+        let focus = BTreeSet::from([
+            selected.to_owned(),
+            "Memories/Boreal brief.md".into(),
+            "Memories/Retired.md".into(),
+        ]);
+        let pack = ix.preview_paths(&f, &focus).unwrap();
+        assert!(pack.contains(selected));
+        for forbidden in ["Boreal", "Retired", "Margins", "Outside", "BETAONLY"] {
+            assert!(!pack.contains(forbidden));
+        }
+        assert!(ix.preview_paths(&Filter::default(), &paths).is_none());
+        assert!(ix.preview_paths(&f, &BTreeSet::new()).is_none());
+        let ask = |f: &Filter| {
+            v.ask_aion_selected("When did we first mention offline?", f, &focus, 5)
+                .unwrap()
+        };
+        let result = ask(&f);
+        assert_eq!(result.order, crate::AskOrder::First);
+        assert_eq!(result.sources.len(), 1);
+        let hit = &result.sources[0];
+        assert_eq!(hit.path, selected);
+        assert_eq!(hit.excerpt, "Keep processing offline.");
+        let original = v.read_memory(&hit.path).unwrap();
+        assert_eq!(
+            original.markdown.lines().nth(hit.line - 1),
+            Some(hit.excerpt.as_str())
+        );
+        assert!(!hit.is_archive);
+        f.omitted.insert(selected.into());
+        assert!(ask(&f).sources.is_empty());
+        assert!(ix.preview_paths(&f, &focus).is_none());
+        f.omitted.clear();
+        f.domain = Some("Lessons".into());
+        assert!(ask(&f).sources.is_empty());
+        f.domain = None;
+        fs::write(
+            v.root().join(selected),
+            "---\nproject: Atlas\nstatus: superseded\n---\noffline",
+        )
+        .unwrap();
+        assert!(ask(&f).sources.is_empty());
+        assert!(Index::load(&v).preview_paths(&f, &focus).is_none());
+    }
+
+    #[test]
+    fn visual_ask_isolates_global_and_unassigned_before_scoring() {
+        let (_tmp, v) = fixture();
+        fs::write(
+            v.root().join("Memories/Unscoped.md"),
+            "Personal print settings [[Boreal brief|BETAONLY]] [Outside](Retired.md)",
+        )
+        .unwrap();
+        let paths: BTreeSet<_> = v.scan_notes().into_iter().map(|n| n.path).collect();
+        for (scope, query, path, excerpt) in [
+            (
+                Scope::Global,
+                "globalonly",
+                "Memories/Global rule.md",
+                "GLOBALONLY",
+            ),
+            (
+                Scope::Unassigned,
+                "print",
+                "Memories/Unscoped.md",
+                "Personal print settings",
+            ),
+            (
+                Scope::Project("Boreal".into()),
+                "betaonly",
+                "Memories/Boreal brief.md",
+                "BETAONLY",
+            ),
+        ] {
+            let f = Filter {
+                scope,
+                ..Default::default()
+            };
+            let hits = v.ask_aion_selected(query, &f, &paths, 5).unwrap().sources;
+            assert_eq!(hits.len(), 1);
+            assert_eq!(hits[0].path, path);
+            assert_eq!(hits[0].excerpt, excerpt);
+        }
+        assert!(v
+            .ask_aion_selected("print", &Filter::default(), &BTreeSet::new(), 5)
+            .unwrap()
+            .sources
+            .is_empty());
+    }
+
+    #[test]
+    fn visual_ask_limits_results_only_after_focus_and_skips_empty_sources() {
+        let (_tmp, v) = fixture();
+        let f = Filter {
+            scope: Scope::Project("Atlas".into()),
+            ..Default::default()
+        };
+        // The excluded Atlas print note matches in both heading and title.
+        // The allowed empty note has only a link and no citable text.
+        fs::write(
+            v.root().join("Memories/Print.md"),
+            "---\nproject: Atlas\n---\n[[Boreal brief|Print]]",
+        )
+        .unwrap();
+        let paths = BTreeSet::from(["Memories/Margins.md".into(), "Memories/Print.md".into()]);
+        let hits = v.ask_aion_selected("print", &f, &paths, 1).unwrap().sources;
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].path, "Memories/Margins.md");
+        assert_eq!(hits[0].project.as_deref(), Some("Atlas"));
+        assert_eq!(hits[0].excerpt, "Print checklist");
     }
     #[test]
     fn one_selection_for_custom_domain_search_exclusions_and_stale_preview() {

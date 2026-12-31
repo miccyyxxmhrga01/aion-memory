@@ -657,6 +657,53 @@ impl Vault {
         include_archive: bool,
         force_first: bool,
     ) -> Result<AskResponse> {
+        self.rank_passages(
+            query,
+            limit,
+            include_archive && project.is_none(),
+            force_first,
+            || {
+                let wanted_tag = match tag {
+                    Some(t) if !t.trim().is_empty() => Some(tag_name(t)?),
+                    _ => None,
+                };
+                Ok(self
+                    .scoped_notes(project)
+                    .filter(|note| {
+                        wanted_tag
+                            .as_ref()
+                            .is_none_or(|t| note.metadata.tags.contains(t))
+                    })
+                    .collect())
+            },
+        )
+    }
+
+    /// Rank only current, explicitly visible Lens paths. Neither archived
+    /// sources nor hidden notes participate in scoring or local embeddings.
+    pub fn ask_aion_selected(
+        &self,
+        query: &str,
+        filter: &crate::lens::Filter,
+        paths: &BTreeSet<String>,
+        limit: usize,
+    ) -> Result<AskResponse> {
+        self.rank_passages(query, limit, false, false, || {
+            if paths.is_empty() {
+                return Ok(Vec::new());
+            }
+            Ok(crate::lens::Index::load(self).passages(filter, paths))
+        })
+    }
+
+    fn rank_passages(
+        &self,
+        query: &str,
+        limit: usize,
+        include_archive: bool,
+        force_first: bool,
+        candidates: impl FnOnce() -> Result<Vec<Note>>,
+    ) -> Result<AskResponse> {
         let trimmed_q = query.trim();
         let (detected_order, effective_query) =
             if let Some(cap) = first_mention_re().captures(trimmed_q) {
@@ -691,20 +738,7 @@ impl Vault {
                 sources: Vec::new(),
             });
         }
-        let wanted_tag = match tag {
-            Some(t) if !t.trim().is_empty() => Some(tag_name(t)?),
-            _ => None,
-        };
-
-        let mut notes: Vec<Note> = Vec::new();
-        for note in self.scoped_notes(project) {
-            if let Some(ref wt) = wanted_tag {
-                if !note.metadata.tags.iter().any(|t| t == wt) {
-                    continue;
-                }
-            }
-            notes.push(note);
-        }
+        let notes = candidates()?;
 
         // Collect best keyword line per note.
         struct CandidateLine {
@@ -814,7 +848,7 @@ impl Vault {
             });
         }
 
-        if include_archive && project.is_none() {
+        if include_archive {
             if let Ok(archive_hits) = crate::sources::search(self, &effective_query, None, limit) {
                 for ah in archive_hits {
                     let date_part = ah

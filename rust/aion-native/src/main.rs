@@ -12,10 +12,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use aion_core::{
-    automatic, sources, CaptureStatus, Vault, VaultMode, VaultSnapshot,
-    VaultWatcher,
-};
+use aion_core::{automatic, sources, CaptureStatus, Vault, VaultMode, VaultSnapshot, VaultWatcher};
 use eframe::egui::{self, Align2, CornerRadius, Frame, Margin, RichText, Stroke};
 
 use sculpture::{place_nodes, BrainPalette, CortexState, PlacedNode, Thread};
@@ -120,8 +117,9 @@ fn main() {
         viewport: egui::ViewportBuilder::default()
             .with_title("Aion")
             .with_icon(Arc::new(theme::make_window_icon()))
-            .with_inner_size([1280.0, 760.0])
+            .with_inner_size([1280.0, 688.0])
             .with_min_inner_size([760.0, 560.0]),
+        centered: true,
         renderer: eframe::Renderer::Wgpu,
         depth_buffer: 32,
         multisampling: 4,
@@ -180,6 +178,7 @@ struct AionApp {
 impl AionApp {
     fn new(cc: &eframe::CreationContext<'_>, vault: Vault) -> Self {
         let prefs = UserPrefs::load();
+        let reduced_motion = prefs.reduced_motion;
         let app_theme = prefs.theme;
         theme::load_fonts(&cc.egui_ctx);
         theme::apply_theme(&cc.egui_ctx, app_theme);
@@ -221,7 +220,7 @@ impl AionApp {
             prefs,
             app_theme,
             cortex,
-            active_view: AppView::Home,
+            active_view: AppView::Lens,
             activity_range: ActivityRange::Days7,
             hovered_bin: None,
             last_drag_pos: None,
@@ -232,7 +231,7 @@ impl AionApp {
             sources: SourcesState::default(),
             projects: ProjectsState::default(),
             connect: ConnectState::default(),
-            lens: views::lens::Lens::new(routes),
+            lens: views::lens::Lens::new(routes, reduced_motion),
             profile: ProfileState::default(),
             new_memory: NewMemoryState::default(),
             history_modal: HistoryModalState::default(),
@@ -440,7 +439,7 @@ impl eframe::App for AionApp {
             }
         }
 
-        if self.active_view == AppView::Home && !modal_open {
+        if self.active_view == AppView::Home && !modal_open && ctx.input(|i| i.focused) {
             self.cortex.step(dt);
         }
 
@@ -453,8 +452,11 @@ impl eframe::App for AionApp {
                 self.copied_until.is_some(),
             ) {
                 match act {
+                    TopBarAction::SelectView(AppView::Lens) => self.open_lens(),
                     TopBarAction::SelectView(v) => self.active_view = v,
-                    TopBarAction::OpenSearch if self.active_view == AppView::Lens => self.lens.focus_search(),
+                    TopBarAction::OpenSearch if self.active_view == AppView::Lens => {
+                        self.lens.focus_search()
+                    }
                     TopBarAction::OpenSearch => {
                         self.search_open = true;
                         self.search_query.clear();
@@ -635,7 +637,22 @@ impl eframe::App for AionApp {
             }
             AppView::Lens => {
                 use views::lens::Action;
-                match self.lens.show(ctx, &pal, &self.vault, &self.snapshot, &self.placed, self.cortex.paused) {
+                self.lens.block_input(modal_open || self.drawer.open);
+                match self.lens.show(
+                    ctx,
+                    &pal,
+                    &self.vault,
+                    &self.snapshot,
+                    &self.placed,
+                    modal_open || self.drawer.open,
+                ) {
+                    Some(Action::Reduced(value)) => {
+                        self.prefs.reduced_motion = value;
+                        self.save_prefs();
+                    }
+                    Some(Action::Settings) => {
+                        self.settings_open = true;
+                    }
                     Some(Action::Original(path)) => {
                         self.active_view = AppView::Memories;
                         self.drawer.open_note(&self.vault, &path);
@@ -646,7 +663,10 @@ impl eframe::App for AionApp {
                     }
                     Some(Action::Changed) => {
                         self.reload_vault();
-                        self.push_toast("Memories changed. Review the updated selection before copying.", true);
+                        self.push_toast(
+                            "Memories changed. Review the updated selection before copying.",
+                            true,
+                        );
                     }
                     Some(Action::Map(paths)) => {
                         self.cortex.highlighted_paths = paths;
@@ -797,7 +817,7 @@ impl eframe::App for AionApp {
                 });
         }
 
-        if self.active_view == AppView::Home {
+        if self.active_view == AppView::Home && ctx.input(|i| i.focused) {
             let minimized = ctx.input(|i| i.viewport().minimized == Some(true));
             if !modal_open && self.cortex.is_settling() {
                 ctx.request_repaint();

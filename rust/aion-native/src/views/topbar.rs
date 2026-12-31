@@ -20,6 +20,9 @@ pub fn show_topbar(
     copied_flash: bool,
 ) -> Option<TopBarAction> {
     let mut action = None;
+    if active == AppView::Lens {
+        return workspace_bar(ctx, pal, mode);
+    }
     let compact = ctx.screen_rect().width() < 1230.;
     egui::TopBottomPanel::top("topbar")
         .show_separator_line(true)
@@ -118,4 +121,77 @@ fn navigation(ui: &mut egui::Ui, active: AppView) -> Option<AppView> {
         }
     });
     selected
+}
+
+/// The map has its own project picker, search and context controls.
+fn workspace_bar(ctx: &egui::Context, pal: &ThemePalette, mode: VaultMode) -> Option<TopBarAction> {
+    let mut action = None;
+    egui::TopBottomPanel::top("workspace_nav")
+        .exact_height(58.)
+        .show_separator_line(true)
+        .frame(
+            Frame::new()
+                .fill(pal.elevated)
+                .inner_margin(Margin::symmetric(18, 10)),
+        )
+        .show(ctx, |ui| {
+            ui.horizontal_centered(|ui| {
+                ui.spacing_mut().item_spacing.x = 7.;
+                let (logo, _) = ui.allocate_exact_size(egui::vec2(27., 30.), egui::Sense::hover());
+                theme::draw_aion_logo(ui.painter(), logo.center(), 27., pal.accent);
+                ui.label(RichText::new("Aion").size(22.).color(pal.text));
+                let full = ui.available_width() > 890.;
+                if full {
+                    ui.add_space(6.);
+                    ui.label(
+                        RichText::new(format!("{} vault", mode.label()))
+                            .size(13.)
+                            .color(pal.text_muted),
+                    );
+                }
+                ui.add_space(if full { 24. } else { 8. });
+                let mut destinations = vec![
+                    (AppView::Lens, "Universe"),
+                    (AppView::Home, "Dashboard"),
+                    (AppView::Memories, "Memories"),
+                    (AppView::Projects, "Projects"),
+                    (AppView::Organize, "Organize"),
+                    (AppView::Sources, "Sources"),
+                    (AppView::Explore, "Ask Aion"),
+                    (AppView::Connect, "Connect"),
+                    (AppView::Profile, "Profile"),
+                ];
+                for (view, label) in destinations.drain(..if full { 4 } else { 3 }) {
+                    if theme::choice(ui, view == AppView::Lens, label).clicked() {
+                        action = Some(TopBarAction::SelectView(view));
+                    }
+                }
+                ui.menu_button("More", |ui| {
+                    ui.set_min_width(145.);
+                    for (view, label) in destinations {
+                        if ui.button(label).clicked() {
+                            action = Some(TopBarAction::SelectView(view));
+                            ui.close_menu();
+                        }
+                    }
+                });
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    if theme::primary(ui, "+ New memory").clicked() {
+                        action = Some(TopBarAction::OpenNewMemory);
+                    }
+                    if ui.button("Settings").clicked() {
+                        action = Some(TopBarAction::OpenSettings);
+                    }
+                    if full
+                        && ui
+                            .button("Search   Ctrl+K")
+                            .on_hover_text("Find memories in the current scope")
+                            .clicked()
+                    {
+                        action = Some(TopBarAction::OpenSearch);
+                    }
+                });
+            });
+        });
+    action
 }

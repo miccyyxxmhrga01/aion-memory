@@ -1,4 +1,9 @@
+//! One selection for the graph, keyboard list, local citations and reviewed export.
+mod ask;
 mod galaxy;
+mod inspector;
+mod travel;
+mod workspace;
 
 use crate::{
     sculpture::PlacedNode,
@@ -16,6 +21,8 @@ pub enum Action {
     Map(BTreeSet<String>),
     Changed,
     Copied,
+    Settings,
+    Reduced(bool),
 }
 
 #[derive(Default)]
@@ -31,6 +38,17 @@ pub struct Lens {
     ids: Vec<usize>,
     total: usize,
     counts: BTreeMap<String, usize>,
+    scope_ids: Vec<usize>,
+    recent: Vec<usize>,
+    anchor: Option<String>,
+    ask: ask::Ask,
+    focus_ask: bool,
+    view_settings: bool,
+    blocked: bool,
+    travel: travel::Travel,
+    traveling: bool,
+    time_dirty: bool,
+    previous_grouping: bool,
 }
 
 fn memory_count(n: usize) -> String {
@@ -45,372 +63,255 @@ fn scope_label(scope: &Scope) -> String {
 }
 
 impl Lens {
-    pub fn new(routes: crate::nerve_routes::Bundle) -> Self {
+    pub fn new(routes: crate::nerve_routes::Bundle, reduced: bool) -> Self {
         let mut lens = Self::default();
         lens.scene.routes = Some(routes);
+        lens.scene.reduced = reduced;
         lens
     }
     pub fn reset_vault(&mut self) {
         let routes = self.scene.routes.take();
+        let reduced = self.scene.reduced;
         *self = Self::default();
         self.scene.routes = routes;
+        self.scene.reduced = reduced;
+    }
+    pub fn block_input(&mut self, blocked: bool) {
+        self.blocked = blocked;
     }
     pub fn focus_search(&mut self) {
         self.focus_query = true;
         self.preview = None;
+        self.view_settings = false;
     }
-
     pub fn project(&mut self, name: String) {
+        self.switch_scope(Scope::Project(name));
+    }
+    fn switch_scope(&mut self, scope: Scope) {
         self.filter = Filter {
-            scope: Scope::Project(name),
+            scope,
             ..Default::default()
         };
         self.selected = None;
+        self.view_settings = false;
         self.scene.reset();
+        self.traveling = false;
+        self.travel = travel::Travel::default();
+        self.ask.clear();
         self.previous = None;
+        self.time_dirty = true;
+        self.anchor = None;
+        self.preview = None;
     }
     pub fn invalidate(&mut self) {
         self.index = None;
         self.previous = None;
         self.preview = None;
+        self.anchor = None;
+        self.ask.invalidate();
+        self.travel.pause();
+        self.time_dirty = true;
     }
 
     fn refresh(&mut self, snapshot: &VaultSnapshot, placed: &[PlacedNode]) {
-        let index = self.index.as_ref().unwrap();
-        if self.previous.as_ref() == Some(&self.filter) {
+        let ix = self.index.as_ref().unwrap();
+        let regroup = self.previous_grouping != self.scene.by_assistant;
+        if !regroup && self.previous.as_ref() == Some(&self.filter) {
             return;
         }
         if let Scope::Project(p) = &self.filter.scope {
             let key = p.to_lowercase();
-            if let Some(scope) = index
+            if let Some(scope) = ix
                 .scopes
                 .iter()
-                .find(|scope| matches!(scope,Scope::Project(n) if n.to_lowercase()==key))
+                .find(|s| matches!(s,Scope::Project(n) if n.to_lowercase()==key))
             {
                 self.filter.scope = scope.clone();
             }
         }
+        let rebuild = self
+            .previous
+            .as_ref()
+            .is_none_or(|f| f.scope != self.filter.scope || f.omitted != self.filter.omitted);
+        if rebuild {
+            self.scope_ids = ix.select(&Filter {
+                scope: self.filter.scope.clone(),
+                omitted: self.filter.omitted.clone(),
+                ..Default::default()
+            });
+            self.time_dirty = true;
+        }
+        if rebuild || regroup {
+            self.scene
+                .rebuild(ix, &self.scope_ids, snapshot, placed, None);
+            if !self.time_dirty {
+                self.scene.sync_history(&self.travel, self.traveling);
+            }
+            self.previous_grouping = self.scene.by_assistant;
+        }
+        if self.previous.as_ref() != Some(&self.filter) {
+            // Omitting a neighbor must never broaden focus into a whole project.
+            if self.previous.as_ref().is_none_or(|old| {
+                old.scope != self.filter.scope
+                    || old.domain != self.filter.domain
+                    || old.query != self.filter.query
+            }) {
+                self.anchor = None;
+            }
+            self.ask.invalidate();
+        }
+        self.previous = Some(self.filter.clone());
+        self.sync_selection();
+    }
+
+    // Narrow membership only within the indexed scope. Out-of-scope and omitted
+    // paths never enter the scene, even as dimmed geometry or neighbor links.
+    fn sync_selection(&mut self) {
         self.preview = None;
         self.cursor = None;
-        self.ids = index.select(&self.filter);
-        self.counts.clear();
+        self.scene.list_hover = None;
+        let ix = self.index.as_ref().unwrap();
+        let dated = self.traveling && !self.time_dirty;
+        let visible =
+            |id: &usize| !dated || self.travel.visible().contains(&ix.entries[*id].note.path);
         let mut all = self.filter.clone();
         all.domain = None;
-        let matches = index.select(&all);
-        self.total = matches.len();
-        for i in matches {
-            for d in &index.entries[i].domains {
-                *self.counts.entry(d.clone()).or_insert(0) += 1;
+        self.recent = ix.select(&all).into_iter().filter(visible).collect();
+        self.total = self.recent.len();
+        self.counts.clear();
+        for &id in &self.recent {
+            for domain in &ix.entries[id].domains {
+                *self.counts.entry(domain.clone()).or_default() += 1;
             }
         }
+        self.ids = ix
+            .select(&self.filter)
+            .into_iter()
+            .filter(visible)
+            .collect();
+        if let Some(path) = &self.anchor {
+            let mut connected: BTreeSet<_> = self
+                .scene
+                .neighbors_of(path)
+                .into_iter()
+                .map(|n| n.path.as_str())
+                .collect();
+            connected.insert(path);
+            self.ids
+                .retain(|&id| connected.contains(ix.entries[id].note.path.as_str()));
+        }
+        if self.ask.mode.is_some() {
+            let rank: BTreeMap<_, _> = self
+                .ask
+                .results
+                .iter()
+                .enumerate()
+                .map(|(i, s)| (s.path.as_str(), i))
+                .collect();
+            self.ids
+                .retain(|&id| rank.contains_key(ix.entries[id].note.path.as_str()));
+            self.ids
+                .sort_by_key(|&id| rank[ix.entries[id].note.path.as_str()]);
+        }
+        self.recent.clone_from(&self.ids);
+        if !dated {
+            self.recent.retain(|&id| {
+                let e = &ix.entries[id];
+                e.updated.or(e.created).is_some()
+            });
+        }
+        self.recent.sort_by(|&a, &b| {
+            let a = &ix.entries[a];
+            let b = &ix.entries[b];
+            b.updated
+                .or(b.created)
+                .cmp(&a.updated.or(a.created))
+                .then_with(|| b.note.mtime_ms.cmp(&a.note.mtime_ms))
+        });
         if !self
             .ids
             .iter()
-            .any(|i| Some(&index.entries[*i].note.path) == self.selected.as_ref())
+            .any(|&i| Some(&ix.entries[i].note.path) == self.selected.as_ref())
         {
             self.selected = None;
         }
-        self.scene.rebuild(
-            index,
-            &self.ids,
-            snapshot,
-            placed,
-            self.filter.domain.as_deref(),
-        );
+        self.scene.activity.clear();
+        if dated {
+            self.scene.activity.clone_from(self.travel.changed());
+        }
+        self.scene.visible = dated.then(|| self.travel.visible().clone());
+        self.scene.spotlight = self.focused().then(|| self.paths());
+    }
+    fn focused(&self) -> bool {
+        self.anchor.is_some()
+            || self.filter.domain.is_some()
+            || !self.filter.query.trim().is_empty()
+            || self.ask.mode.is_some()
+    }
+    fn paths(&self) -> BTreeSet<String> {
+        let ix = self.index.as_ref().unwrap();
+        self.ids
+            .iter()
+            .map(|&id| ix.entries[id].note.path.clone())
+            .collect()
+    }
+    fn reset_focus(&mut self) {
+        self.filter.domain = None;
+        self.filter.query.clear();
+        self.selected = None;
+        self.anchor = None;
+        self.ask.clear();
+        self.view_settings = false;
+        self.sync_selection();
+    }
+    fn focus_on(&mut self, path: String) {
+        self.ask.clear();
+        self.filter.domain = None;
+        self.filter.query.clear();
         self.previous = Some(self.filter.clone());
+        self.anchor = Some(path);
+        self.sync_selection();
     }
-
-    fn controls(&mut self, ui: &mut egui::Ui, pal: &ThemePalette) {
-        let ix = self.index.as_ref().unwrap();
-        ui.heading(RichText::new("Context Lens").size(23.).color(pal.text));
-        ui.add_space(13.);
-        let old = self.filter.scope.clone();
-        egui::ComboBox::from_id_salt("lens_scope")
-            .width(190.)
-            .truncate()
-            .selected_text(scope_label(&self.filter.scope))
-            .show_ui(ui, |ui| {
-                ui.selectable_value(
-                    &mut self.filter.scope,
-                    Scope::Universe,
-                    "All projects · browse",
-                );
-                for scope in &ix.scopes {
-                    ui.selectable_value(&mut self.filter.scope, scope.clone(), scope_label(scope));
-                }
-            });
-        if self.filter.scope != old {
-            self.filter.query.clear();
-            self.filter.omitted.clear();
-            self.filter.domain = None;
-            self.scene.reset();
-        }
-        let search = ui.add(
-            egui::TextEdit::singleline(&mut self.filter.query)
-                .desired_width(if ui.available_width() < 710. {
-                    155.
-                } else {
-                    230.
-                })
-                .margin(Margin::symmetric(10, 6))
-                .hint_text("Search this selection"),
-        );
-        if self.focus_query {
-            search.request_focus();
-            self.focus_query = false;
-        }
-        if ui
-            .add_enabled(
-                !self.filter.query.is_empty() || self.filter.domain.is_some(),
-                egui::Button::new("Clear filters"),
-            )
-            .clicked()
-        {
-            self.filter.query.clear();
-            self.filter.domain = None;
-        }
+    fn view_note(&mut self, path: String) {
+        self.selected = Some(path);
+        self.view_settings = false;
+        self.scene.list_hover = None;
+        self.cursor = None;
+        self.travel.pause();
     }
-
-    fn actions(
-        &mut self,
-        ui: &mut egui::Ui,
-        pal: &ThemePalette,
-        snapshot: &VaultSnapshot,
-        placed: &[PlacedNode],
-        wide: bool,
-    ) {
-        if !wide && self.preview.is_none() {
-            egui::ComboBox::from_id_salt("compact_domains")
-                .width(150.)
-                .truncate()
-                .selected_text(self.filter.domain.as_deref().unwrap_or("All domains"))
-                .show_ui(ui, |ui| {
-                    ui.set_min_width(180.);
-                    self.legend(ui, pal);
-                });
-            self.refresh(snapshot, placed);
+    fn time_changed(&mut self) {
+        self.ask.invalidate();
+        self.sync_selection();
+    }
+    fn tick(&mut self, ctx: &Context, vault: &Vault, paused: bool) {
+        if self.traveling && self.time_dirty {
+            self.travel
+                .rebuild(vault, self.index.as_ref().unwrap(), &self.scope_ids);
+            self.scene.sync_history(&self.travel, self.traveling);
+            self.time_dirty = false;
+            self.time_changed();
         }
-        let can_export = self.filter.scope != Scope::Universe && !self.ids.is_empty();
-        ui.add_space(6.);
-        if self.preview.is_some() {
-            if ui.button("Back to map").clicked() {
-                self.preview = None;
+        if paused {
+            self.travel.pause();
+        }
+        if self.traveling && self.travel.playing() {
+            if self.travel.tick(ctx.input(|i| i.time)) {
+                self.time_changed();
             }
-        } else if ui
-            .add_enabled_ui(can_export, |ui| theme::primary(ui, "Review context"))
-            .inner
-            .on_disabled_hover_text("Choose a scope with at least one memory.")
-            .clicked()
-        {
-            self.preview = self.index.as_ref().unwrap().preview(&self.filter);
+            ctx.request_repaint_after(std::time::Duration::from_millis(100));
         }
-        if !self.filter.omitted.is_empty()
-            && ui
-                .button(format!("Restore {} omitted", self.filter.omitted.len()))
-                .clicked()
-        {
-            self.filter.omitted.clear();
-            self.refresh(snapshot, placed);
+        if self.ask.poll(vault, &self.filter) {
+            self.sync_selection();
+            self.view_settings = false;
+            self.selected = match self.ask.results.as_slice() {
+                [only] if self.ids.len() == 1 => Some(only.path.clone()),
+                _ => None,
+            };
         }
     }
-
-    fn legend(&mut self, ui: &mut egui::Ui, pal: &ThemePalette) {
-        ui.spacing_mut().item_spacing.y = 6.;
-        ScrollArea::vertical()
-            .id_salt("domain_legend")
-            .show(ui, |ui| {
-                ui.add_space(3.);
-                let mut row = |domain: Option<&str>, count: usize| {
-                    let selected = self.filter.domain.as_deref() == domain;
-                    let name = domain.unwrap_or("All domains");
-                    let (bounds, response) = ui.allocate_exact_size(
-                        vec2(ui.available_width() - 4., 34.),
-                        egui::Sense::click(),
-                    );
-                    response.widget_info(|| {
-                        egui::WidgetInfo::selected(
-                            egui::WidgetType::Button,
-                            true,
-                            selected,
-                            format!("{name}, {}", memory_count(count)),
-                        )
-                    });
-                    let v = ui.style().interact_selectable(&response, selected);
-                    let paint = ui.painter();
-                    paint.rect(
-                        bounds,
-                        6.,
-                        v.weak_bg_fill,
-                        if selected {
-                            ui.visuals().selection.stroke
-                        } else {
-                            v.bg_stroke
-                        },
-                        egui::StrokeKind::Inside,
-                    );
-                    if let Some(d) = domain {
-                        paint.circle_filled(
-                            bounds.left_center() + vec2(15., 0.),
-                            4.,
-                            galaxy::color(d),
-                        );
-                    }
-                    if selected {
-                        paint.rect_filled(
-                            egui::Rect::from_center_size(
-                                bounds.left_center() + vec2(2., 0.),
-                                vec2(3., 18.),
-                            ),
-                            1.,
-                            pal.accent,
-                        );
-                    }
-                    let right = paint.text(
-                        bounds.right_center() - vec2(11., 0.),
-                        egui::Align2::RIGHT_CENTER,
-                        count,
-                        egui::FontId::proportional(13.),
-                        pal.text_secondary,
-                    );
-                    let start =
-                        bounds.left_center() + vec2(if domain.is_some() { 28. } else { 13. }, 0.);
-                    theme::clipped(
-                        ui,
-                        start,
-                        right.left() - start.x - 5.,
-                        name,
-                        14.,
-                        if selected { pal.accent } else { pal.text },
-                    );
-                    theme::focus_ring(ui, &response);
-                    if response
-                        .on_hover_text(format!("{name} · {}", memory_count(count)))
-                        .clicked()
-                    {
-                        self.filter.domain = domain.filter(|_| !selected).map(str::to_owned);
-                    }
-                };
-                row(None, self.total);
-                for (d, n) in &self.counts {
-                    row(Some(d), *n);
-                }
-            });
-    }
-
-    fn detail(&mut self, ui: &mut egui::Ui, pal: &ThemePalette, action: &mut Option<Action>) {
-        let ix = self.index.as_ref().unwrap();
-        let mut change = None;
-        if let Some(path) = self.selected.clone() {
-            if let Some(entry) = self
-                .ids
-                .iter()
-                .map(|i| &ix.entries[*i])
-                .find(|e| e.note.path == path)
-            {
-                if ui.button("‹  Back to results").clicked() {
-                    self.selected = None;
-                    return;
-                }
-                ui.add_space(5.);
-                ScrollArea::vertical()
-                    .id_salt(("detail", &path))
-                    .show(ui, |ui| {
-                        ui.spacing_mut().item_spacing.y = 5.;
-                        ui.add(
-                            egui::Label::new(
-                                RichText::new(&entry.note.display_title)
-                                    .size(21.)
-                                    .color(pal.text),
-                            )
-                            .wrap(),
-                        );
-                        ui.label(
-                            RichText::new(format!(
-                                "{}  ·  {}",
-                                scope_label(&entry.scope),
-                                entry.domains.join(" · ")
-                            ))
-                            .size(14.)
-                            .color(pal.accent),
-                        );
-                        ui.label(
-                            RichText::new(format!(
-                                "{}   ·   {}",
-                                entry.note.assistant.as_deref().unwrap_or("Local"),
-                                entry.note.metadata.updated
-                            ))
-                            .size(13.)
-                            .color(pal.text_secondary),
-                        );
-                        if !entry.evidence.is_empty() {
-                            ui.label(
-                                RichText::new(&entry.evidence)
-                                    .size(13.)
-                                    .color(pal.text_secondary),
-                            );
-                        }
-                        ui.add_space(5.);
-                        ui.separator();
-                        ui.add_space(5.);
-                        let body = entry.excerpt();
-                        for paragraph in body.split("\n\n").filter(|p| !p.is_empty()) {
-                            let mut text = egui::text::LayoutJob::default();
-                            for (i, part) in paragraph.split("**").enumerate() {
-                                let emphasis = i % 2 == 1;
-                                text.append(
-                                    part,
-                                    0.,
-                                    egui::TextFormat {
-                                        font_id: egui::FontId::proportional(15.5),
-                                        color: if emphasis { pal.accent } else { pal.text },
-                                        ..Default::default()
-                                    },
-                                );
-                            }
-                            ui.add(egui::Label::new(text).wrap().selectable(true));
-                            ui.add_space(5.);
-                        }
-                        ui.separator();
-                        ui.label(RichText::new("Source").size(14.).color(pal.text_secondary));
-                        ui.add(
-                            egui::Label::new(
-                                RichText::new(&path).size(13.).color(pal.text_secondary),
-                            )
-                            .wrap()
-                            .selectable(true),
-                        );
-                        ui.add_space(4.);
-                        let links = self.scene.related(&path);
-                        if !links.is_empty() {
-                            ui.strong("Linked in this selection");
-                        }
-                        for related in links {
-                            if ui.link(&related.title).clicked() {
-                                change = Some(related.path.clone());
-                            }
-                        }
-                        if ui
-                            .button("Open original in Memories")
-                            .on_hover_text(
-                                "Leave the lens to see all links, edit or review history",
-                            )
-                            .clicked()
-                        {
-                            *action = Some(Action::Original(path));
-                        }
-                    });
-                if let Some(path) = change {
-                    self.selected = Some(path);
-                    ui.ctx().request_repaint();
-                }
-            }
-        }
-    }
-
     fn keyboard(&mut self, ctx: &Context, open: &mut Option<String>) -> bool {
-        let ix = self.index.as_ref().unwrap();
         let mut jump = false;
-        if !ctx.wants_keyboard_input() {
+        if !ctx.wants_keyboard_input() && !self.blocked && self.preview.is_none() {
             let (prev, next, enter, back) = ctx.input(|i| {
                 (
                     i.key_pressed(egui::Key::ArrowUp),
@@ -420,9 +321,16 @@ impl Lens {
                 )
             });
             if back {
-                self.selected = None;
+                if self.selected.take().is_none() {
+                    self.reset_focus();
+                }
+                return false;
+            }
+            if self.ids.is_empty() {
+                return false;
             }
             if prev || next {
+                self.view_settings = false;
                 self.scene.list_hover = None;
                 let last = self.ids.len() - 1;
                 self.cursor = Some(match self.cursor {
@@ -446,333 +354,18 @@ impl Lens {
             }
             if enter {
                 if let Some(i) = self.cursor {
-                    *open = Some(ix.entries[self.ids[i]].note.path.clone());
+                    *open = Some(
+                        self.index.as_ref().unwrap().entries[self.ids[i]]
+                            .note
+                            .path
+                            .clone(),
+                    );
                 }
             }
         }
         jump
     }
-
-    #[allow(clippy::too_many_arguments)]
-    fn results(
-        &mut self,
-        ui: &mut egui::Ui,
-        pal: &ThemePalette,
-        list: egui::Rect,
-        jump: bool,
-        hovered: Option<String>,
-        open: &mut Option<String>,
-        action: &mut Option<Action>,
-    ) {
-        if self.selected.is_some() {
-            self.scene.list_hover = None;
-            ui.scope_builder(
-                egui::UiBuilder::new()
-                    .max_rect(list)
-                    .layout(Layout::top_down(Align::Min)),
-                |ui| {
-                    ui.set_clip_rect(list.intersect(ui.clip_rect()));
-                    self.detail(ui, pal, action);
-                },
-            );
-            return;
-        }
-        let ix = self.index.as_ref().unwrap();
-        let mut omit = None;
-        let mut hover_list = None;
-        ui.scope_builder(
-            egui::UiBuilder::new()
-                .max_rect(list)
-                .layout(Layout::top_down(Align::Min)),
-            |ui| {
-                ui.set_clip_rect(list.intersect(ui.clip_rect()));
-                ui.spacing_mut().item_spacing.y = 2.;
-                const ROW: f32 = 59.;
-                let mut scroll = ScrollArea::vertical().id_salt((
-                    "lens_results",
-                    self.filter.scope.label(),
-                    &self.filter.domain,
-                    &self.filter.query,
-                ));
-                if jump {
-                    let y = self.cursor.unwrap_or(0) as f32 * (ROW + ui.spacing().item_spacing.y);
-                    scroll = scroll.vertical_scroll_offset((y - list.height() * 0.4).max(0.));
-                }
-                scroll.auto_shrink([false, false]).show_rows(
-                    ui,
-                    ROW,
-                    self.ids.len(),
-                    |ui, rows| {
-                        for r in rows {
-                            let e = &ix.entries[self.ids[r]];
-                            let path = &e.note.path;
-                            let hot = self.cursor == Some(r)
-                                || self.selected.as_ref() == Some(path)
-                                || hovered.as_ref() == Some(path);
-                            let col =
-                                galaxy::color(self.filter.domain.as_ref().unwrap_or(&e.domains[0]));
-                            ui.push_id(path, |ui| {
-                                ui.horizontal(|ui| {
-                                    ui.spacing_mut().item_spacing.x = 7.;
-                                    let (rect, b) = ui.allocate_exact_size(
-                                        vec2((ui.available_width() - 63.).max(48.), ROW),
-                                        egui::Sense::click(),
-                                    );
-                                    let sub = format!(
-                                        "{} · {} · {}",
-                                        e.domains.join(" / "),
-                                        e.scope.label(),
-                                        e.note.assistant.as_deref().unwrap_or("Local")
-                                    );
-                                    b.widget_info(|| {
-                                        egui::WidgetInfo::labeled(
-                                            egui::WidgetType::Button,
-                                            true,
-                                            format!("{} · {sub}", e.note.display_title),
-                                        )
-                                    });
-                                    let paint = ui.painter();
-                                    let lit = hot || b.hovered() || b.has_focus();
-                                    if lit {
-                                        paint.rect_filled(
-                                            rect.shrink2(vec2(0., 2.)),
-                                            5.,
-                                            if b.is_pointer_button_down_on() {
-                                                ui.visuals().selection.bg_fill
-                                            } else {
-                                                pal.surface_hover
-                                            },
-                                        );
-                                    }
-                                    if self.cursor == Some(r) {
-                                        paint.rect_stroke(
-                                            rect.shrink(1.),
-                                            5.,
-                                            ui.visuals().selection.stroke,
-                                            egui::StrokeKind::Inside,
-                                        );
-                                    }
-                                    paint.hline(
-                                        rect.left()..=rect.right() + 63.,
-                                        rect.bottom(),
-                                        egui::Stroke::new(1_f32, pal.border),
-                                    );
-                                    paint.circle_filled(
-                                        rect.left_center() + vec2(10., -10.),
-                                        3.5,
-                                        col,
-                                    );
-                                    let x = rect.left_center() + vec2(23., 0.);
-                                    theme::clipped(
-                                        ui,
-                                        x - vec2(0., 11.),
-                                        rect.width() - 26.,
-                                        &e.note.display_title,
-                                        15.,
-                                        if lit { pal.accent } else { pal.text },
-                                    );
-                                    theme::clipped(
-                                        ui,
-                                        x + vec2(0., 11.),
-                                        rect.width() - 26.,
-                                        &sub,
-                                        13.,
-                                        pal.text_secondary,
-                                    );
-                                    theme::focus_ring(ui, &b);
-                                    let b = b.on_hover_text(format!(
-                                        "{}\n{}\n{}\n{}",
-                                        e.note.display_title, path, sub, e.evidence
-                                    ));
-                                    if b.clicked() {
-                                        *open = Some(path.clone());
-                                    }
-                                    if b.hovered() || b.has_focus() {
-                                        hover_list = Some(path.clone());
-                                    }
-                                    if ui
-                                        .button("Omit")
-                                        .on_hover_text(format!(
-                                    "Omit {} from this selection. The original stays in the vault.",
-                                    e.note.display_title
-                                ))
-                                        .clicked()
-                                    {
-                                        omit = Some(path.clone());
-                                    }
-                                });
-                            });
-                        }
-                    },
-                );
-            },
-        );
-        if self.scene.list_hover != hover_list {
-            self.scene.list_hover = hover_list;
-            ui.ctx().request_repaint();
-        }
-        if let Some(path) = omit {
-            self.filter.omitted.insert(path);
-            ui.ctx().request_repaint();
-        }
-    }
-
-    pub fn show(
-        &mut self,
-        ctx: &Context,
-        pal: &ThemePalette,
-        vault: &Vault,
-        snapshot: &VaultSnapshot,
-        placed: &[PlacedNode],
-        paused: bool,
-    ) -> Option<Action> {
-        let mut action = None;
-        self.index.get_or_insert_with(|| Index::load(vault));
-        let mut open = None;
-        egui::CentralPanel::default()
-            .frame(Frame::new().inner_margin(Margin::symmetric(22, 14)))
-            .show(ctx, |ui| {
-                let wide = ui.available_width() >= 992.;
-                ui.horizontal(|ui| {
-                    self.controls(ui, pal);
-                    self.refresh(snapshot, placed);
-                    if wide {
-                        self.actions(ui, pal, snapshot, placed, wide);
-                    }
-                });
-                if !wide {
-                    ui.horizontal(|ui| self.actions(ui, pal, snapshot, placed, wide));
-                }
-                let ix = self.index.as_ref().unwrap();
-                let hint = if self.filter.scope == Scope::Universe {
-                    "Choose a project or scope to enable copying."
-                } else if self.preview.is_some() {
-                    "Review the exact text before copying. Links are omitted. Nothing is sent automatically."
-                } else {
-                    "Only listed memories enter the preview. Omit removes a memory from this selection."
-                };
-                let withheld = if ix.withheld > 0 {
-                    format!("   ·   {} withheld across the vault", ix.withheld)
-                } else {
-                    String::new()
-                };
-                ui.label(RichText::new(format!("{hint}{withheld}")).size(13.5).color(pal.text_secondary))
-                    .on_hover_text("Inactive, ambiguous or unconfirmed notes stay available in Memories.");
-                ui.separator();
-                if let Some(text) = self.preview.as_ref() {
-                    ui.horizontal_wrapped(|ui| {
-                        if theme::primary(ui, "Copy reviewed context").clicked() {
-                            // Re-read even if a file watcher event was missed.
-                            if Index::load(vault).preview(&self.filter).as_ref() == Some(text) {
-                                ctx.copy_text(text.clone());
-                                action = Some(Action::Copied);
-                            } else {
-                                action = Some(Action::Changed);
-                            }
-                        }
-                        ui.label(format!("{}   ·   {} characters", memory_count(self.ids.len()), text.chars().count()));
-                    });
-                    ui.add_space(6.);
-                    ScrollArea::vertical()
-                        .id_salt(("lens_preview", &self.filter.query, &self.filter.domain, self.filter.scope.label()))
-                        .show(ui, |ui| {
-                            ui.set_max_width(980.);
-                            ui.add(
-                                egui::Label::new(RichText::new(text).font(egui::FontId::monospace(15.)).color(pal.text))
-                                    .wrap()
-                                    .selectable(true),
-                            );
-                        });
-                    return;
-                }
-                let mut full = ui.available_rect_before_wrap();
-                let rule = egui::Stroke::new(1_f32, pal.border);
-                if wide {
-                    let mut rail = full;
-                    rail.max.x = rail.min.x + 175.;
-                    ui.scope_builder(egui::UiBuilder::new().max_rect(rail), |ui| {
-                        ui.set_clip_rect(rail.expand(3.).intersect(ui.clip_rect()));
-                        ui.horizontal(|ui| {
-                            ui.set_height(31.);
-                            ui.label(RichText::new("Domains").size(17.).color(pal.text));
-                        });
-                        self.legend(ui, pal);
-                    });
-                    ui.painter().vline(rail.right() + 13., rail.y_range(), rule);
-                    full.min.x = rail.right() + 30.;
-                    self.refresh(snapshot, placed);
-                }
-                if self.ids.is_empty() {
-                    ui.scope_builder(egui::UiBuilder::new().max_rect(full), |ui| {
-                        ui.label("No matching memories. Change the project or clear the filters.");
-                    });
-                    return;
-                }
-                let jump = self.keyboard(ctx, &mut open);
-                let ix = self.index.as_ref().unwrap();
-                let mut list = full;
-                let mut hovered = None;
-                if full.width() > 530. && full.height() > 150. {
-                    list.min.x = full.right() - (ui.ctx().screen_rect().width() * 0.275).clamp(262., 390.);
-                    ui.painter().vline(list.left() - 14., list.y_range(), rule);
-                    let mut rect = full;
-                    rect.max.x = list.left() - 29.;
-                    ui.scope_builder(egui::UiBuilder::new().max_rect(rect), |ui| {
-                        ui.horizontal_wrapped(|ui| {
-                            ui.spacing_mut().item_spacing.x = 6.;
-                            if !wide {
-                                ui.spacing_mut().button_padding.x = 7.;
-                            }
-                            for (brain, label) in [(false, "Galaxies"), (true, "Brain")] {
-                                if theme::choice(ui, self.scene.brain == brain, label).clicked() {
-                                    self.scene.brain = brain;
-                                }
-                            }
-                            ui.add_space(8.);
-                            if ui.button("Reset view").clicked() {
-                                self.scene.reset();
-                            }
-                            if ui.button("Highlight on Home").clicked() {
-                                action = Some(Action::Map(self.ids.iter().map(|i| ix.entries[*i].note.path.clone()).collect()));
-                            }
-                        });
-                        let result = self.scene.draw(
-                            ui,
-                            ui.available_rect_before_wrap(),
-                            self.selected
-                                .as_deref()
-                                .or_else(|| self.cursor.map(|i| ix.entries[self.ids[i]].note.path.as_str())),
-                            paused,
-                            pal,
-                        );
-                        hovered = result.hovered;
-                        if let Some(path) = result.clicked {
-                            open = Some(path);
-                        }
-                    });
-                }
-                if self.selected.is_none() {
-                    ui.painter().text(
-                        list.left_top() + vec2(0., 15.),
-                        egui::Align2::LEFT_CENTER,
-                        memory_count(self.ids.len()),
-                        egui::FontId::proportional(17.),
-                        pal.text,
-                    );
-                    list.min.y += 35.;
-                }
-                self.results(ui, pal, list, jump, hovered, &mut open, &mut action);
-            });
-        if let Some(p) = open {
-            self.selected = Some(p);
-            self.scene.list_hover = None;
-            self.cursor = None;
-            ctx.request_repaint();
-        }
-        action
-    }
 }
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1032,5 +625,212 @@ mod tests {
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod workflow_tests {
+    use super::*;
+    use std::fs;
+
+    fn notes() -> (tempfile::TempDir, Vault) {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        for folder in ["Memories", "Sessions"] {
+            fs::create_dir(root.join(folder)).unwrap();
+        }
+        fs::write(root.join("Memory Index.md"), "# Shared memory").unwrap();
+        for (name, project, date, status, body) in [
+            (
+                "Proof",
+                "Atlas",
+                "2026-01-03",
+                "active",
+                "Marginproof 14 mm. [[Printer]] [[Elsewhere]] [[Old]]",
+            ),
+            ("Printer", "Atlas", "2026-01-02", "active", "Use A4."),
+            (
+                "Other",
+                "Atlas",
+                "2026-01-01",
+                "active",
+                "Unrelated pipeline.",
+            ),
+            (
+                "Elsewhere",
+                "Boreal",
+                "2026-01-06",
+                "active",
+                "Marginproof 99 mm.",
+            ),
+            (
+                "Old",
+                "Atlas",
+                "2026-01-01",
+                "superseded",
+                "Marginproof 55 mm.",
+            ),
+            ("Invalid", "Undated", "2026-01-0💡", "active", "No dates."),
+        ] {
+            fs::write(root.join(format!("Memories/{name}.md")),format!("---\nproject: {project}\ncreated: {date}\nupdated: {date}\ntags: [design]\nstatus: {status}\n---\n# {name}\n\n{body}")).unwrap();
+        }
+        let v = Vault::detect(root.to_owned(), None).unwrap();
+        (dir, v)
+    }
+
+    #[test]
+    fn accessible_controls_name_the_scope_and_recorded_days_without_other_projects() {
+        let (_dir, vault) = notes();
+        let snapshot = vault.snapshot();
+        let ctx = Context::default();
+        ctx.enable_accesskit();
+        let palette = crate::theme::AppTheme::Night.palette();
+        let mut lens = Lens::default();
+        lens.project("Atlas".into());
+        for traveling in [false, true] {
+            lens.traveling = traveling;
+            let frame = ctx.run(
+                egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(
+                        egui::Pos2::ZERO,
+                        vec2(1280., 720.),
+                    )),
+                    ..Default::default()
+                },
+                |ctx| {
+                    lens.show(ctx, &palette, &vault, &snapshot, &[], true);
+                },
+            );
+            let tree = frame.platform_output.accesskit_update.unwrap();
+            let names: Vec<_> = tree
+                .nodes
+                .iter()
+                .filter_map(|(_, node)| node.label())
+                .collect();
+            for label in [
+                "Context scope, Project · Atlas",
+                "Filter by task or text",
+                "Ask Aion about these memories",
+            ] {
+                assert!(names.contains(&label), "{label} missing in {names:?}");
+            }
+            assert!(!names
+                .iter()
+                .any(|s| s.contains("Elsewhere") || s.contains("Boreal")));
+            if traveling {
+                for label in [
+                    "From 2026-01-01",
+                    "To 2026-01-03",
+                    "Recorded day, 2026-01-03",
+                    "Previous recorded day",
+                    "Next recorded day",
+                ] {
+                    assert!(names.contains(&label), "{label} missing in {names:?}");
+                }
+            } else {
+                assert!(names.contains(&"Omit Proof"), "{names:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn undated_note_is_searchable_without_reporting_file_time_as_activity() {
+        let (_dir, v) = notes();
+        let mut lens = Lens::default();
+        lens.project("Undated".into());
+        lens.index = Some(Index::load(&v));
+        lens.refresh(&v.snapshot(), &[]);
+        assert_eq!(lens.ids.len(), 1);
+        assert!(lens.recent.is_empty());
+        let preview = lens.index.as_ref().unwrap().preview(&lens.filter).unwrap();
+        assert!(preview.contains(" · Undated · "));
+        assert!(preview.contains("No dates."));
+    }
+
+    #[test]
+    fn graph_neighbors_and_review_share_a_scoped_allowlist_even_after_omit() {
+        let (_dir, v) = notes();
+        let snap = v.snapshot();
+        let mut lens = Lens::default();
+        lens.project("Atlas".into());
+        lens.index = Some(Index::load(&v));
+        lens.refresh(&snap, &[]);
+        lens.focus_on("Memories/Proof.md".into());
+        assert_eq!(lens.scene.spotlight, Some(lens.paths()));
+        assert_eq!(lens.ids.len(), 2);
+        assert_eq!(lens.scope_ids.len(), 3);
+        let preview = |lens: &Lens| {
+            lens.index
+                .as_ref()
+                .unwrap()
+                .preview_paths(&lens.filter, &lens.paths())
+                .unwrap()
+        };
+        let s = preview(&lens);
+        assert!(s.contains("14 mm") && s.contains("A4"));
+        for hidden in ["99 mm", "55 mm", "Unrelated", "Elsewhere", "Old"] {
+            assert!(!s.contains(hidden));
+        }
+        lens.filter.omitted.insert("Memories/Printer.md".into());
+        lens.refresh(&snap, &[]);
+        assert_eq!(lens.ids.len(), 1);
+        assert!(!preview(&lens).contains("A4"));
+        lens.reset_focus();
+        assert!(lens.scene.spotlight.is_none());
+        assert_eq!(lens.ids.len(), 2);
+    }
+
+    #[test]
+    fn time_scrub_clears_future_detail_and_scoped_ask_never_survives_switch() {
+        let (_dir, v) = notes();
+        let snap = v.snapshot();
+        let ctx = Context::default();
+        let mut lens = Lens::default();
+        lens.project("Atlas".into());
+        lens.index = Some(Index::load(&v));
+        lens.refresh(&snap, &[]);
+        lens.traveling = true;
+        lens.tick(&ctx, &v, false);
+        assert_eq!(lens.travel.days().len(), 3);
+        lens.view_note("Memories/Proof.md".into());
+        lens.travel.seek(0);
+        lens.time_changed();
+        assert!(lens.selected.is_none());
+        assert_eq!(lens.ids.len(), 1);
+        assert_eq!(lens.scene.visible, Some(lens.paths()));
+        lens.travel.seek(2);
+        lens.time_changed();
+        lens.ask.query = "What is marginproof?".into();
+        lens.ask.submit(
+            &ctx,
+            &v,
+            &lens.filter,
+            lens.index.as_ref().unwrap(),
+            &lens.ids,
+        );
+        let until = std::time::Instant::now() + std::time::Duration::from_secs(15);
+        while lens.ask.pending() && std::time::Instant::now() < until {
+            std::thread::sleep(std::time::Duration::from_millis(10));
+            lens.tick(&ctx, &v, false);
+        }
+        assert!(lens.ask.mode.is_some());
+        assert!(lens.ask.results.iter().any(|r| r.excerpt.contains("14 mm")));
+        assert_eq!(
+            lens.scene.spotlight,
+            Some(lens.ask.results.iter().map(|s| s.path.clone()).collect())
+        );
+        lens.project("Undated".into());
+        lens.refresh(&snap, &[]);
+        assert!(lens.ask.results.is_empty() && lens.scene.spotlight.is_none());
+        lens.traveling = true;
+        lens.tick(&ctx, &v, false);
+        assert!(lens.travel.days().is_empty() && lens.ids.is_empty());
+        assert!(lens.travel.notice().contains("No dated activity"));
+        lens.project("Boreal".into());
+        lens.refresh(&snap, &[]);
+        assert_eq!(
+            lens.paths(),
+            BTreeSet::from(["Memories/Elsewhere.md".into()])
+        );
     }
 }

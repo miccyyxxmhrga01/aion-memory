@@ -37,17 +37,17 @@ impl AppTheme {
     pub fn palette(self) -> ThemePalette {
         match self {
             Self::Night => ThemePalette {
-                map_bg: Color32::from_rgb(4, 9, 16),
+                map_bg: Color32::from_rgb(2, 3, 5),
 
-                elevated: Color32::from_rgb(10, 16, 29),
-                surface: Color32::from_rgb(13, 20, 34),
-                surface_hover: Color32::from_rgb(19, 30, 50),
+                elevated: Color32::from_rgb(7, 10, 18),
+                surface: Color32::from_rgb(14, 20, 34),
+                surface_hover: Color32::from_rgb(24, 34, 54),
                 border: Color32::from_rgb(37, 44, 54),
                 border_strong: Color32::from_rgb(55, 67, 84),
-                text: Color32::from_rgb(238, 244, 255),
+                text: Color32::from_rgb(240, 244, 255),
                 text_secondary: Color32::from_rgb(182, 197, 223),
-                text_muted: Color32::from_rgb(122, 139, 168),
-                accent: Color32::from_rgb(103, 238, 245),
+                text_muted: Color32::from_rgb(147, 158, 181),
+                accent: Color32::from_rgb(196, 218, 255),
             },
             Self::Plum => ThemePalette {
                 map_bg: Color32::from_rgb(16, 12, 26),
@@ -110,6 +110,8 @@ pub struct UserPrefs {
     #[serde(default)]
     pub paused: bool,
     #[serde(default)]
+    pub reduced_motion: bool,
+    #[serde(default)]
     pub grouped: bool,
     #[serde(default)]
     pub tag_rules: Vec<TagRule>,
@@ -125,6 +127,7 @@ impl Default for UserPrefs {
             theme: AppTheme::Night,
             brain_palette: default_brain_palette(),
             paused: false,
+            reduced_motion: false,
             grouped: false,
             tag_rules: Vec::new(),
         }

@@ -452,7 +452,7 @@ pub fn get_date(map: &Mapping, key: &str) -> Option<NaiveDate> {
         Value::String(s) => {
             let s = s.trim();
             if s.len() >= 10 {
-                NaiveDate::parse_from_str(&s[..10], "%Y-%m-%d").ok()
+                NaiveDate::parse_from_str(s.get(..10)?, "%Y-%m-%d").ok()
             } else {
                 None
             }
