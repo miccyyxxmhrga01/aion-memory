@@ -122,7 +122,7 @@ fn native_handoff_preserves_evidence_and_isolates_project_context() {
             );
         }
     };
-    for assistant in ["Claude", "Antigravity"] {
+    for assistant in ["Codex", "Claude", "Antigravity", "ChatGPT", "Gemini"] {
         let search = |query: &str| {
             call(
                 root,

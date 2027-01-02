@@ -95,7 +95,7 @@ pub fn show_explore(
                 ui.heading(RichText::new("Ask Aion").size(26.0).strong().color(pal.text));
                 ui.add_space(16.0);
                 for (tab, label) in [
-                    (ExploreTab::Ask, "Ask"),
+                    (ExploreTab::Ask, "Question"),
                     (ExploreTab::Timeline, "Timeline"),
                     (ExploreTab::Waves, "Topic waves"),
                     (ExploreTab::Charts, "Charts"),

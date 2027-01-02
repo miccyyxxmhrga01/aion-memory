@@ -1,4 +1,4 @@
-use crate::sculpture::{CortexState, PlacedNode, Region, Thread, Vec3};
+use crate::sculpture::{CortexState, PlacedNode, Projector, Region, Thread, Vec3};
 use eframe::{
     egui::{self, Color32, Rect, Stroke},
     egui_wgpu::{self, CallbackResources, CallbackTrait},
@@ -20,8 +20,7 @@ struct Camera {
 }
 
 impl Camera {
-    fn new(rect: Rect, s: &CortexState, active: &BTreeSet<usize>) -> Self {
-        let p = s.projector(rect.width(), rect.height());
+    fn new(rect: Rect, s: &CortexState, p: Projector, active: &BTreeSet<usize>) -> Self {
         let (yaw, pitch) = s.heading_pitch();
         let mut lit = [0; 64];
         for &i in active {
@@ -30,7 +29,7 @@ impl Camera {
         Self {
             view: [rect.width(), rect.height(), p.unit, s.zoom],
             rotation: [yaw.sin(), yaw.cos(), pitch.sin(), pitch.cos()],
-            pan_time: [s.pan.x, s.pan.y, s.time, 7. * (1.1 * s.time).sin()],
+            pan_time: [p.pan.x, p.pan.y, s.time, 7. * (1.1 * s.time).sin()],
             body_pull: [s.body.x, s.body.y, s.pull.x, s.pull.y],
             origin: [s.drag_origin.x, s.drag_origin.y, s.drag_origin.z, 0.],
             lag: [s.lag.x, s.lag.y, 0., 0.],
@@ -112,7 +111,10 @@ struct Brain {
     count: u32,
 }
 
-pub fn install(cc: &eframe::CreationContext<'_>, threads: &[Thread]) -> crate::nerve_routes::Bundle {
+pub fn install(
+    cc: &eframe::CreationContext<'_>,
+    threads: &[Thread],
+) -> crate::nerve_routes::Bundle {
     let rs = cc.wgpu_render_state.as_ref().expect("wgpu renderer");
     let device = &rs.device;
     let shader = device.create_shader_module(w::ShaderModuleDescriptor {
@@ -280,6 +282,7 @@ pub fn draw(
     ui: &egui::Ui,
     rect: Rect,
     s: &CortexState,
+    proj: Projector,
     nodes: &[PlacedNode],
     active: &BTreeSet<usize>,
     neighbors: &BTreeSet<usize>,
@@ -301,7 +304,7 @@ pub fn draw(
             }
         }
     }
-    let mut camera = Camera::new(rect, s, active);
+    let mut camera = Camera::new(rect, s, proj, active);
     if sites.len() > 1 {
         camera.lag[2] = if s.paused {
             -1.
@@ -318,7 +321,6 @@ pub fn draw(
         rect,
         Frame { camera, sites },
     ));
-    let proj = s.projector(rect.width(), rect.height());
     let xy = |p: Vec3| center + egui::vec2(p.x, p.y);
     let colors = s.palette.colors();
     for (i, node) in nodes.iter().enumerate() {

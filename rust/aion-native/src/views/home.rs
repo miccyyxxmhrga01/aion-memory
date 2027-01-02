@@ -5,8 +5,8 @@ use std::sync::Arc;
 use aion_core::{Kind, VaultSnapshot};
 use chrono::{DateTime, Duration, Local, TimeZone};
 use eframe::egui::{
-    self, Align, Align2, Color32, CornerRadius, FontId, Frame, Layout, Rect, RichText,
-    Sense, Stroke, StrokeKind, Vec2,
+    self, Align, Align2, Color32, CornerRadius, FontId, Frame, Layout, Rect, RichText, Sense,
+    Stroke, StrokeKind, Vec2,
 };
 
 use crate::cortex_wgpu;
@@ -18,12 +18,15 @@ pub enum HomeAction {
     OpenNote(String),
     OpenSource(String),
     OpenExplore,
-    OpenLens,
+    ReturnHome,
     Project(String),
     OpenNewMemory,
     OpenTools,
     ToggleGrouping,
-    Browse { kind: Option<Kind>, assistant: Option<String> },
+    Browse {
+        kind: Option<Kind>,
+        assistant: Option<String>,
+    },
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -47,270 +50,355 @@ pub fn show_home(
             let screen = ui.available_rect_before_wrap();
             let dashboard = dashboard::Dashboard::new(screen);
             let rect = dashboard.map;
-            let resp = ui.allocate_rect(rect, Sense::click_and_drag());
-            let center = rect.center();
-
-            if let Some(target_path) = cortex.focus_path.take() {
-                if let Some((idx, node)) = placed
-                    .iter()
-                    .enumerate()
-                    .find(|(_, n)| n.path == target_path)
-                {
-                    let proj = cortex.projector(rect.width(), rect.height());
-                    let sp = proj.project(node.tip);
-                    cortex.zoom = cortex.zoom.max(2.2);
-                    cortex.pan.x -= sp.x * (cortex.zoom / proj.zoom);
-                    cortex.pan.y -= sp.y * (cortex.zoom / proj.zoom);
-                    cortex.hovered_node = Some(idx);
-                    cortex.highlighted_paths.clear();
-                    cortex.highlighted_paths.insert(target_path);
-                }
-            }
-
-            let proj = cortex.projector(rect.width(), rect.height());
-
-            // Hit-test memory dots & source diamonds
-            let pointer_pos = ui.input(|i| i.pointer.hover_pos());
-            if !modal_open && cortex.held_node.is_none() && !cortex.dragging_bg {
-                let mut found = None;
-                if let Some(pp) = pointer_pos {
-                    if rect.contains(pp) {
-                        let mut best_d = 15.0_f32 * 15.0_f32;
-                        for (idx, node) in placed.iter().enumerate() {
-                            let sp = proj.project(node.tip);
-                            let sx = center.x + sp.x;
-                            let sy = center.y + sp.y;
-                            let dx = pp.x - sx;
-                            let dy = pp.y - sy;
-                            let d2 = dx * dx + dy * dy;
-                            if d2 < best_d {
-                                best_d = d2;
-                                found = Some(idx);
-                            }
-                        }
-                    }
-                }
-                cortex.hovered_node = found;
-            }
-
-            // Keyboard arrow rotation & +/-/0 zoom
-            if !modal_open && !ctx.wants_keyboard_input() {
-                ui.input(|i| {
-                    if i.key_pressed(egui::Key::ArrowLeft) {
-                        if cortex.zoom > 1.01 {
-                            cortex.pan.x += 40.0;
-                        } else {
-                            cortex.yaw -= 0.16;
-                        }
-                    }
-                    if i.key_pressed(egui::Key::ArrowRight) {
-                        if cortex.zoom > 1.01 {
-                            cortex.pan.x -= 40.0;
-                        } else {
-                            cortex.yaw += 0.16;
-                        }
-                    }
-                    if i.key_pressed(egui::Key::ArrowUp) {
-                        if cortex.zoom > 1.01 {
-                            cortex.pan.y += 40.0;
-                        } else {
-                            cortex.pitch = (cortex.pitch - 0.12).clamp(-1.30, 1.30);
-                        }
-                    }
-                    if i.key_pressed(egui::Key::ArrowDown) {
-                        if cortex.zoom > 1.01 {
-                            cortex.pan.y -= 40.0;
-                        } else {
-                            cortex.pitch = (cortex.pitch + 0.12).clamp(-1.30, 1.30);
-                        }
-                    }
-                    if i.key_pressed(egui::Key::Home) || i.key_pressed(egui::Key::Num0) {
-                        cortex.reset();
-                        cortex.highlighted_paths.clear();
-                    }
-                    if i.key_pressed(egui::Key::Plus) || i.key_pressed(egui::Key::Equals) {
-                        cortex.zoom = (cortex.zoom * 1.25).clamp(0.75, 4.0);
-                    }
-                    if i.key_pressed(egui::Key::Minus) {
-                        cortex.zoom = (cortex.zoom * 0.8).clamp(0.75, 4.0);
-                        if cortex.zoom <= 1.01 {
-                            cortex.pan = SVec2::ZERO;
-                        }
-                    }
-                });
-            }
-
-            if !modal_open && resp.hovered() {
-                let scroll = ui.input(|i| i.smooth_scroll_delta.y);
-                if scroll.abs() > 0.5 {
-                    let factor = (1.0 + scroll * 0.002).clamp(0.8, 1.25);
-                    cortex.zoom = (cortex.zoom * factor).clamp(0.75, 4.0);
-                    if (cortex.zoom - 1.0).abs() <= 0.02 {
-                        cortex.pan = SVec2::ZERO;
-                    }
-                }
-            }
-
-            if !modal_open {
-                // Retain the press and release even when a short drag fits in one frame.
-                let mut release = None;
-                ui.input(|input| {
-                    for event in &input.events {
-                        if let egui::Event::PointerButton {pos, button, pressed, ..} = *event {
-                            if pressed {
-                                *last_drag_pos = (rect.contains(pos) && resp.contains_pointer()).then_some(pos);
-                            } else {
-                                release = Some((pos, button));
-                            }
-                        }
-                    }
-                });
-                let right_drag = resp.dragged_by(egui::PointerButton::Secondary)
-                    || matches!(release, Some((_, egui::PointerButton::Secondary)));
-                let shift_held = ui.input(|i| i.modifiers.shift);
-                if resp.drag_started() {
-                    if !right_drag && !shift_held {
-                        if let Some(hi) = cortex.hovered_node {
-                            cortex.held_node = Some(hi);
-                            cortex.drag_origin = placed[hi].tip;
-                            cortex.pull = cortex.body;
-                            cortex.pull_vel = SVec2::ZERO;
-                        } else {
-                            cortex.dragging_bg = true;
-                        }
-                    } else {
-                        cortex.dragging_bg = true;
-                    }
-                    cortex.spin = 0.0;
-                }
-                let current = release.map(|r| r.0).or(pointer_pos);
-                let delta = current.zip(*last_drag_pos).map_or(Vec2::ZERO, |(now,prev)|now-prev);
-                if (resp.dragged() || (release.is_some() && (cortex.dragging_bg || cortex.held_node.is_some() || delta.length_sq()>36.)))
-                    && delta != Vec2::ZERO {
-                    *last_drag_pos = current;
-                    if cortex.held_node.is_some() {
-                        cortex.pull.x += delta.x / cortex.zoom;
-                        cortex.pull.y += delta.y / cortex.zoom;
-                    } else if right_drag || shift_held || cortex.zoom > 1.01 {
-                        cortex.pan.x += delta.x;
-                        cortex.pan.y += delta.y;
-                    } else {
-                        let size = rect.width().min(rect.height()).max(200.0);
-                        let angle = (delta.x * std::f32::consts::TAU) / size;
-                        cortex.yaw += angle;
-                        cortex.pitch = (cortex.pitch + (delta.y * 3.2) / rect.height().max(200.0))
-                            .clamp(-1.30, 1.30);
-                        cortex.lag.x = (cortex.lag.x - angle * 83.0).clamp(-95.0, 95.0);
-                        cortex.lag.y =
-                            (cortex.lag.y - (delta.y / proj.unit) * 0.56).clamp(-58.0, 58.0);
-                        cortex.spin = (angle * 38.0).clamp(-3.5, 3.5);
-                    }
-                }
-                if resp.drag_stopped() || release.is_some() {
-                    cortex.held_node = None;
-                    cortex.dragging_bg = false;
-                    *last_drag_pos = None;
-                }
-                if resp.double_clicked() && cortex.hovered_node.is_none() {
-                    cortex.reset();
-                } else if resp.clicked() {
-                    if let Some(hi) = cortex.hovered_node {
-                        if let Some(node) = placed.get(hi) {
-                            if node.is_source {
-                                if let Some(sid) = node.path.strip_prefix("source:") {
-                                    action = Some(HomeAction::OpenSource(sid.to_string()));
-                                }
-                            } else {
-                                action = Some(HomeAction::OpenNote(node.path.clone()));
-                            }
-                        }
-                    }
-                }
-                if cortex.hovered_node.is_some() {
-                    ctx.set_cursor_icon(if cortex.held_node.is_some() {
-                        egui::CursorIcon::Grabbing
-                    } else {
-                        egui::CursorIcon::PointingHand
-                    });
-                } else if cortex.dragging_bg {
-                    ctx.set_cursor_icon(egui::CursorIcon::Grabbing);
-                }
-            }
-
-            let mut active_threads = BTreeSet::new();
-            if let Some(held) = cortex.held_node.and_then(|i| placed.get(i)) {
-                active_threads.insert(held.thread_idx);
-            }
-            let mut active_neighbors = BTreeSet::new();
-            if let Some(hi) = cortex.hovered_node {
-                if let Some(src) = placed.get(hi) {
-                    active_neighbors.insert(hi);
-                    for (idx, other) in placed.iter().enumerate() {
-                        if src.links.iter().any(|l| l == &other.path)
-                            || other.links.iter().any(|l| l == &src.path)
-                        {
-                            active_neighbors.insert(idx);
-                        }
-                    }
-                }
-            }
-            for (idx, node) in placed.iter().enumerate() {
-                if cortex.highlighted_paths.contains(&node.path) {
-                    active_threads.insert(node.thread_idx);
-                    active_neighbors.insert(idx);
-                }
-            }
-
-            cortex_wgpu::draw(ui, rect, cortex, placed, &active_threads,
-                &active_neighbors);
-
+            action = brain_view(
+                ui,
+                BrainViewport::new(rect, 0.),
+                pal,
+                placed,
+                cortex,
+                last_drag_pos,
+                modal_open,
+                false,
+            );
             home_header(ui, &dashboard, pal, &mut action);
-
-            // Hover tooltip pill tinted to dot's palette color (matching dashboard.css)
-            if let Some(hi) = cortex.hovered_node {
-                if let Some(node) = placed.get(hi) {
-                    let sp = proj.project(node.tip);
-                    let pos = egui::pos2(center.x + sp.x, center.y + sp.y - 26.0);
-                    let base_rgb = cortex.palette.colors()[node.color_idx % 8];
-                    let node_col = Color32::from_rgb(
-                        (base_rgb[0] * 255.0) as u8,
-                        (base_rgb[1] * 255.0) as u8,
-                        (base_rgb[2] * 255.0) as u8,
-                    );
-                    let label = if node.is_source {
-                        format!("Original · {}", node.title)
-                    } else {
-                        match &node.cluster_label {
-                            Some(cl) => format!("{}  ·  {}", node.title, cl),
-                            None => node.title.clone(),
-                        }
-                    };
-                    let galley = ui.painter().layout_no_wrap(
-                        label,
-                        FontId::proportional(13.0),
-                        pal.text,
-                    );
-                    let pad = egui::vec2(12.0, 6.0);
-                    let pill = Rect::from_center_size(pos, galley.size() + pad * 2.0);
-                    ui.painter().rect_filled(
-                        pill,
-                        CornerRadius::same(10),
-                        Color32::from_rgba_unmultiplied(12, 22, 38, 240),
-                    );
-                    ui.painter().rect_stroke(
-                        pill,
-                        CornerRadius::same(10),
-                        Stroke::new(1.1_f32, node_col),
-                        StrokeKind::Inside,
-                    );
-                    ui.painter().galley(pill.min + pad, galley, pal.text);
-                }
-            }
 
             dashboard.draw(ui, pal, snap, range, hovered_bin, &mut action);
 
             map_controls(ui, &dashboard, cortex, &mut action);
         });
+
+    action
+}
+
+/// The clip and interaction region is always the entire supplied viewport.
+/// Only the camera fit accounts for Home's overlaid controls.
+#[derive(Clone, Copy)]
+pub(crate) struct BrainViewport {
+    rect: Rect,
+    right_gutter: f32,
+}
+
+impl BrainViewport {
+    pub(crate) fn new(rect: Rect, right_gutter: f32) -> Self {
+        Self { rect, right_gutter }
+    }
+
+    fn projector(self, cortex: &CortexState) -> crate::sculpture::Projector {
+        let mut p = cortex.projector(self.rect.width(), self.rect.height());
+        if self.right_gutter > 0. {
+            // Leave room for the moving tips, fibre width and node halos.
+            // Center on the window unless that would put a branch under the menu.
+            let usable = (self.rect.width() - self.right_gutter).max(1.);
+            p.unit = (self.rect.height() / 1080.).min(usable / 740.);
+            let right = self.rect.width() * 0.5 + 370. * p.unit;
+            p.pan.x -= (right - usable).max(0.);
+        }
+        p
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn brain_view(
+    ui: &mut egui::Ui,
+    viewport: BrainViewport,
+    pal: &ThemePalette,
+    placed: &[PlacedNode],
+    cortex: &mut CortexState,
+    last_drag_pos: &mut Option<egui::Pos2>,
+    modal_open: bool,
+    list_navigation: bool,
+) -> Option<HomeAction> {
+    let rect = viewport.rect;
+    let ctx = ui.ctx().clone();
+    let mut action = None;
+    let resp = ui.allocate_rect(rect, Sense::click_and_drag());
+    resp.widget_info(|| {
+        egui::WidgetInfo::labeled(
+            egui::WidgetType::Other,
+            true,
+            "Brain. Drag to rotate, Shift-drag to pan, scroll to zoom, Home to reset.",
+        )
+    });
+    let center = rect.center();
+
+    if let Some(target_path) = cortex.focus_path.take() {
+        if let Some((idx, node)) = placed
+            .iter()
+            .enumerate()
+            .find(|(_, n)| n.path == target_path)
+        {
+            let proj = viewport.projector(cortex);
+            let sp = proj.project(node.tip);
+            cortex.zoom = cortex.zoom.max(2.2);
+            cortex.pan.x -= sp.x * (cortex.zoom / proj.zoom);
+            cortex.pan.y -= sp.y * (cortex.zoom / proj.zoom);
+            cortex.hovered_node = Some(idx);
+            cortex.highlighted_paths.clear();
+            cortex.highlighted_paths.insert(target_path);
+        }
+    }
+
+    let proj = viewport.projector(cortex);
+
+    if modal_open {
+        cortex.held_node = None;
+        cortex.dragging_bg = false;
+        cortex.hovered_node = None;
+        *last_drag_pos = None;
+    }
+    // Hit-test memory dots & source diamonds
+    let pointer_pos = ui.input(|i| i.pointer.hover_pos());
+    if !modal_open && cortex.held_node.is_none() && !cortex.dragging_bg {
+        let mut found = None;
+        if let Some(pp) = pointer_pos {
+            if rect.contains(pp) && resp.contains_pointer() {
+                let mut best_d = 15.0_f32 * 15.0_f32;
+                for (idx, node) in placed.iter().enumerate() {
+                    let sp = proj.project(node.tip);
+                    let sx = center.x + sp.x;
+                    let sy = center.y + sp.y;
+                    let dx = pp.x - sx;
+                    let dy = pp.y - sy;
+                    let d2 = dx * dx + dy * dy;
+                    if d2 < best_d {
+                        best_d = d2;
+                        found = Some(idx);
+                    }
+                }
+            }
+        }
+        cortex.hovered_node = found;
+    }
+
+    // Keyboard arrow rotation & +/-/0 zoom
+    if !modal_open && !ctx.wants_keyboard_input() {
+        ui.input(|i| {
+            if i.key_pressed(egui::Key::ArrowLeft) {
+                if cortex.zoom > 1.01 {
+                    cortex.pan.x += 40.0;
+                } else {
+                    cortex.yaw -= 0.16;
+                }
+            }
+            if i.key_pressed(egui::Key::ArrowRight) {
+                if cortex.zoom > 1.01 {
+                    cortex.pan.x -= 40.0;
+                } else {
+                    cortex.yaw += 0.16;
+                }
+            }
+            if !list_navigation && !i.modifiers.alt && i.key_pressed(egui::Key::ArrowUp) {
+                if cortex.zoom > 1.01 {
+                    cortex.pan.y += 40.0;
+                } else {
+                    cortex.pitch = (cortex.pitch - 0.12).clamp(-1.30, 1.30);
+                }
+            }
+            if !list_navigation && !i.modifiers.alt && i.key_pressed(egui::Key::ArrowDown) {
+                if cortex.zoom > 1.01 {
+                    cortex.pan.y -= 40.0;
+                } else {
+                    cortex.pitch = (cortex.pitch + 0.12).clamp(-1.30, 1.30);
+                }
+            }
+            if i.key_pressed(egui::Key::Home) || i.key_pressed(egui::Key::Num0) {
+                cortex.reset();
+                cortex.highlighted_paths.clear();
+            }
+            if i.key_pressed(egui::Key::Plus) || i.key_pressed(egui::Key::Equals) {
+                cortex.zoom = (cortex.zoom * 1.25).clamp(0.75, 4.0);
+            }
+            if i.key_pressed(egui::Key::Minus) {
+                cortex.zoom = (cortex.zoom * 0.8).clamp(0.75, 4.0);
+                if cortex.zoom <= 1.01 {
+                    cortex.pan = SVec2::ZERO;
+                }
+            }
+        });
+    }
+
+    if !modal_open && resp.hovered() {
+        let scroll = ui.input(|i| i.smooth_scroll_delta.y);
+        if scroll.abs() > 0.5 {
+            let factor = (1.0 + scroll * 0.002).clamp(0.8, 1.25);
+            cortex.zoom = (cortex.zoom * factor).clamp(0.75, 4.0);
+            if (cortex.zoom - 1.0).abs() <= 0.02 {
+                cortex.pan = SVec2::ZERO;
+            }
+        }
+    }
+
+    if !modal_open {
+        // Retain the press and release even when a short drag fits in one frame.
+        let mut release = None;
+        ui.input(|input| {
+            for event in &input.events {
+                if let egui::Event::PointerButton {
+                    pos,
+                    button,
+                    pressed,
+                    ..
+                } = *event
+                {
+                    if pressed {
+                        *last_drag_pos =
+                            (rect.contains(pos) && resp.contains_pointer()).then_some(pos);
+                    } else {
+                        release = Some((pos, button));
+                    }
+                }
+            }
+        });
+        let right_drag = resp.dragged_by(egui::PointerButton::Secondary)
+            || matches!(release, Some((_, egui::PointerButton::Secondary)));
+        let shift_held = ui.input(|i| i.modifiers.shift);
+        if resp.drag_started() {
+            if !right_drag && !shift_held {
+                if let Some(hi) = cortex.hovered_node {
+                    cortex.held_node = Some(hi);
+                    cortex.drag_origin = placed[hi].tip;
+                    cortex.pull = cortex.body;
+                    cortex.pull_vel = SVec2::ZERO;
+                } else {
+                    cortex.dragging_bg = true;
+                }
+            } else {
+                cortex.dragging_bg = true;
+            }
+            cortex.spin = 0.0;
+        }
+        let current = release.map(|r| r.0).or(pointer_pos);
+        let delta = current
+            .zip(*last_drag_pos)
+            .map_or(Vec2::ZERO, |(now, prev)| now - prev);
+        if (resp.dragged()
+            || (release.is_some()
+                && (cortex.dragging_bg || cortex.held_node.is_some() || delta.length_sq() > 36.)))
+            && delta != Vec2::ZERO
+        {
+            *last_drag_pos = current;
+            if cortex.held_node.is_some() {
+                cortex.pull.x += delta.x / cortex.zoom;
+                cortex.pull.y += delta.y / cortex.zoom;
+            } else if right_drag || shift_held || cortex.zoom > 1.01 {
+                cortex.pan.x += delta.x;
+                cortex.pan.y += delta.y;
+            } else {
+                let size = rect.width().min(rect.height()).max(200.0);
+                let angle = (delta.x * std::f32::consts::TAU) / size;
+                cortex.yaw += angle;
+                cortex.pitch =
+                    (cortex.pitch + (delta.y * 3.2) / rect.height().max(200.0)).clamp(-1.30, 1.30);
+                cortex.lag.x = (cortex.lag.x - angle * 83.0).clamp(-95.0, 95.0);
+                cortex.lag.y = (cortex.lag.y - (delta.y / proj.unit) * 0.56).clamp(-58.0, 58.0);
+                cortex.spin = (angle * 38.0).clamp(-3.5, 3.5);
+            }
+        }
+        if resp.drag_stopped() || release.is_some() {
+            cortex.held_node = None;
+            cortex.dragging_bg = false;
+            *last_drag_pos = None;
+        }
+        if resp.double_clicked() && cortex.hovered_node.is_none() {
+            cortex.reset();
+        } else if resp.clicked() {
+            if let Some(hi) = cortex.hovered_node {
+                if let Some(node) = placed.get(hi) {
+                    if node.is_source {
+                        if let Some(sid) = node.path.strip_prefix("source:") {
+                            action = Some(HomeAction::OpenSource(sid.to_string()));
+                        }
+                    } else {
+                        action = Some(HomeAction::OpenNote(node.path.clone()));
+                    }
+                }
+            }
+        }
+        if cortex.hovered_node.is_some() {
+            ctx.set_cursor_icon(if cortex.held_node.is_some() {
+                egui::CursorIcon::Grabbing
+            } else {
+                egui::CursorIcon::PointingHand
+            });
+        } else if cortex.dragging_bg {
+            ctx.set_cursor_icon(egui::CursorIcon::Grabbing);
+        }
+    }
+
+    let mut active_threads = BTreeSet::new();
+    if let Some(held) = cortex.held_node.and_then(|i| placed.get(i)) {
+        active_threads.insert(held.thread_idx);
+    }
+    let mut active_neighbors = BTreeSet::new();
+    if let Some(hi) = cortex.hovered_node {
+        if let Some(src) = placed.get(hi) {
+            active_neighbors.insert(hi);
+            for (idx, other) in placed.iter().enumerate() {
+                if src.links.iter().any(|l| l == &other.path)
+                    || other.links.iter().any(|l| l == &src.path)
+                {
+                    active_neighbors.insert(idx);
+                }
+            }
+        }
+    }
+    for (idx, node) in placed.iter().enumerate() {
+        if cortex.highlighted_paths.contains(&node.path) {
+            active_threads.insert(node.thread_idx);
+            active_neighbors.insert(idx);
+        }
+    }
+
+    // Recompute after wheel, drag or reset so GPU geometry, dots and tooltip agree.
+    let proj = viewport.projector(cortex);
+    cortex_wgpu::draw(
+        ui,
+        rect,
+        cortex,
+        proj,
+        placed,
+        &active_threads,
+        &active_neighbors,
+    );
+
+    // Hover tooltip pill tinted to dot's palette color (matching dashboard.css)
+    if let Some(hi) = cortex.hovered_node {
+        if let Some(node) = placed.get(hi) {
+            let sp = proj.project(node.tip);
+            let pos = egui::pos2(center.x + sp.x, center.y + sp.y - 26.0);
+            let base_rgb = cortex.palette.colors()[node.color_idx % 8];
+            let node_col = Color32::from_rgb(
+                (base_rgb[0] * 255.0) as u8,
+                (base_rgb[1] * 255.0) as u8,
+                (base_rgb[2] * 255.0) as u8,
+            );
+            let label = if node.is_source {
+                format!("Original · {}", node.title)
+            } else {
+                match &node.cluster_label {
+                    Some(cl) => format!("{}  ·  {}", node.title, cl),
+                    None => node.title.clone(),
+                }
+            };
+            let galley = ui
+                .painter()
+                .layout_no_wrap(label, FontId::proportional(13.0), pal.text);
+            let pad = egui::vec2(12.0, 6.0);
+            let pill = Rect::from_center_size(pos, galley.size() + pad * 2.0);
+            ui.painter().rect_filled(
+                pill,
+                CornerRadius::same(10),
+                Color32::from_rgba_unmultiplied(12, 22, 38, 240),
+            );
+            ui.painter().rect_stroke(
+                pill,
+                CornerRadius::same(10),
+                Stroke::new(1.1_f32, node_col),
+                StrokeKind::Inside,
+            );
+            ui.painter().galley(pill.min + pad, galley, pal.text);
+        }
+    }
 
     action
 }
@@ -321,35 +409,24 @@ fn home_header(
     pal: &ThemePalette,
     action: &mut Option<HomeAction>,
 ) {
-    let brand_pos = egui::pos2(dashboard.recent.left() + 16.0, dashboard.map.top() + 35.0);
-    theme::draw_aion_logo(ui.painter(), brand_pos, 32.0, pal.accent);
-    ui.painter().text(
-        egui::pos2(brand_pos.x + 26.0, brand_pos.y),
-        Align2::LEFT_CENTER,
-        "Aion",
-        FontId::proportional(23.0),
-        pal.text,
-    );
-
-    let compact = dashboard.recent.width() < 220.;
-    let lens_rect = Rect::from_min_size(
-        brand_pos + egui::vec2(if compact { 78. } else { 88. }, -16.),
-        egui::vec2(if compact { 90. } else { 114. }, 32.),
-    );
-    let lens = ui.put(lens_rect, |ui: &mut egui::Ui| {
-        ui.spacing_mut().button_padding.x = 6.;
-        ui.button(
-            RichText::new("Context Lens")
-                .size(if compact { 12. } else { 14. })
-                .color(pal.accent),
+    let pos = dashboard.recent.left_top()
+        + egui::vec2(0., dashboard.map.top() - dashboard.recent.top() + 18.);
+    if ui
+        .put(
+            Rect::from_min_size(pos, egui::vec2(70., 34.)),
+            egui::Button::new("Home"),
         )
-    });
-    if lens
-        .on_hover_text("Explore galaxies and prepare a project handoff")
         .clicked()
     {
-        *action = Some(HomeAction::OpenLens);
+        *action = Some(HomeAction::ReturnHome);
     }
+    ui.painter().text(
+        pos + egui::vec2(82., 17.),
+        Align2::LEFT_CENTER,
+        "Overview",
+        FontId::proportional(16.),
+        pal.text,
+    );
 }
 
 fn map_controls(
@@ -467,10 +544,7 @@ fn draw_activity_chart(
     ui.horizontal(|ui| {
         let title = if let Some(idx) = *hovered_bin {
             if let Some((_, lbl, cnt)) = bins.get(idx) {
-                format!(
-                    "{lbl} · {cnt} {}",
-                    if *cnt == 1 { "note" } else { "notes" }
-                )
+                format!("{lbl} · {cnt} {}", if *cnt == 1 { "note" } else { "notes" })
             } else {
                 "Activity".into()
             }
@@ -490,9 +564,8 @@ fn draw_activity_chart(
         });
     });
 
-    let plot_h = (ui.available_height()-20.).max(24.);
-    let (plot_rect, plot_resp) =
-        ui.allocate_exact_size(Vec2::new(width, plot_h), Sense::hover());
+    let plot_h = (ui.available_height() - 20.).max(24.);
+    let (plot_rect, plot_resp) = ui.allocate_exact_size(Vec2::new(width, plot_h), Sense::hover());
     if let Some(pos) = plot_resp.hover_pos() {
         let rel_x = ((pos.x - plot_rect.left()) / plot_rect.width().max(1.0)).clamp(0.0, 1.0);
         *hovered_bin = Some((rel_x * (count - 1) as f32).round() as usize);
@@ -546,7 +619,10 @@ fn draw_activity_chart(
         }
     }
     painter.add(area);
-    painter.add(egui::Shape::line(curve_pts, Stroke::new(1.8_f32, pal.accent)));
+    painter.add(egui::Shape::line(
+        curve_pts,
+        Stroke::new(1.8_f32, pal.accent),
+    ));
 
     for (i, &p) in pts.iter().enumerate() {
         let active = *hovered_bin == Some(i);
@@ -575,7 +651,10 @@ fn draw_activity_chart(
             Align2::CENTER_CENTER
         };
         ui.painter().text(
-            egui::pos2(axis_rect.left() + frac * axis_rect.width(), axis_rect.center().y),
+            egui::pos2(
+                axis_rect.left() + frac * axis_rect.width(),
+                axis_rect.center().y,
+            ),
             align,
             &bins[idx].1,
             FontId::proportional(11.0),
@@ -594,4 +673,42 @@ fn format_num(n: usize) -> String {
         out.push(ch);
     }
     out.chars().rev().collect()
+}
+
+#[cfg(test)]
+mod viewport_tests {
+    use super::*;
+
+    #[test]
+    fn home_fits_cortex_and_nerve_tips_without_changing_user_pan_or_zoom() {
+        let threads = crate::sculpture::make_sculpture();
+        for (w, h) in [(760., 560.), (1575., 829.), (1920., 800.), (760., 1024.)] {
+            let rect = Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(w, h));
+            let frame = BrainViewport::new(rect, 181.);
+            let mut state = CortexState::default();
+            let initial = frame.projector(&state);
+            for yaw in (0..4).map(|i| i as f32 * std::f32::consts::FRAC_PI_2) {
+                state.yaw = yaw;
+                let camera = frame.projector(&state);
+                for point in threads
+                    .iter()
+                    .flat_map(|t| t.points.iter().chain(t.fibers.iter().flatten()))
+                {
+                    let p = camera.project(*point);
+                    let at = rect.center() + egui::vec2(p.x, p.y);
+                    assert!(rect.contains(at) && at.x < w - 169., "{w}x{h} {yaw} {at:?}");
+                }
+            }
+            state.zoom = 3.;
+            state.pan.x = 88.;
+            let zoomed = frame.projector(&state);
+            assert_eq!(zoomed.zoom, 3.);
+            assert_eq!(zoomed.pan.x, initial.pan.x + 88.);
+            state.reset();
+            let reset = frame.projector(&state);
+            assert_eq!(reset.pan, initial.pan);
+            assert_eq!(reset.zoom, 1.);
+            assert_eq!(reset.unit, initial.unit);
+        }
+    }
 }

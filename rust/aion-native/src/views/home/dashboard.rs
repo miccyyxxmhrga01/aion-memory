@@ -400,7 +400,7 @@ fn actions(ui: &mut Ui, r: Rect, action: &mut Option<HomeAction>) {
         *action = Some(HomeAction::OpenExplore);
     }
     let compact = r.width() < 190.;
-    let tools_width = if compact { 51. } else { 68. };
+    let tools_width = if compact { 62. } else { 79. };
     let new = Rect::from_min_max(r.min + vec2(0., 53.), r.max - vec2(tools_width + 8., 0.));
     let tools = Rect::from_min_max(new.right_top() + vec2(8., 0.), r.max);
     let mut button = |rect, text: &str| {
@@ -411,10 +411,13 @@ fn actions(ui: &mut Ui, r: Rect, action: &mut Option<HomeAction>) {
             ui.button(RichText::new(text).size(if compact { 12. } else { 13.5 }))
         })
     };
-    if button(new, "+ New memory").clicked() {
+    if button(new, if compact { "+ New" } else { "+ New memory" })
+        .on_hover_text("Create memory")
+        .clicked()
+    {
         *action = Some(HomeAction::OpenNewMemory);
     }
-    if button(tools, "Tools").clicked() {
+    if button(tools, "Settings").clicked() {
         *action = Some(HomeAction::OpenTools);
     }
 }
@@ -495,8 +498,8 @@ mod tests {
                 if let egui::Shape::Text(text) = shape.shape {
                     let name = text.galley.text();
                     if [
-                        "Aion",
-                        "Context Lens",
+                        "Home",
+                        "Overview",
                         "View all",
                         "Group",
                         "−",
@@ -507,7 +510,8 @@ mod tests {
                         "7d",
                         "Ask Aion",
                         "+ New memory",
-                        "Tools",
+                        "+ New",
+                        "Settings",
                     ]
                     .contains(&name)
                     {

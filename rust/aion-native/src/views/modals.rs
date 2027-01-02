@@ -6,7 +6,6 @@ use eframe::egui::{self, Margin, RichText, ScrollArea, TextEdit};
 use crate::memory_info::process_ram_mb;
 use crate::sculpture::{BrainPalette, CortexState};
 use crate::theme::{self, AppTheme, ThemePalette};
-use crate::views::AppView;
 
 pub struct NewMemoryState {
     pub open: bool,
@@ -212,65 +211,6 @@ pub fn show_new_memory_modal(
     created_path
 }
 
-pub enum ToolsAction {
-    SelectView(AppView),
-    OpenImport,
-    OpenHistory,
-    OpenSearch,
-    OpenSettings,
-}
-
-/// Exact 10-item Tools launcher matching web/src/components/TopBar.tsx.
-pub fn show_tools_modal(
-    ctx: &egui::Context,
-    pal: &ThemePalette,
-    open: &mut bool,
-) -> Option<ToolsAction> {
-    if !*open {
-        return None;
-    }
-    let mut action = None;
-    let mut close = false;
-    let dismissed = dialog(ctx, pal, "Tools", 392.0, |ui| {
-        egui::Grid::new("tools_grid")
-            .num_columns(2)
-            .spacing([10.0, 10.0])
-            .show(ui, |ui| {
-                let items: [(&str, ToolsAction); 10] = [
-                    ("Memories", ToolsAction::SelectView(AppView::Memories)),
-                    ("Organize", ToolsAction::SelectView(AppView::Organize)),
-                    ("Sources", ToolsAction::SelectView(AppView::Sources)),
-                    ("Projects", ToolsAction::SelectView(AppView::Projects)),
-                    ("Profile", ToolsAction::SelectView(AppView::Profile)),
-                    ("Connect", ToolsAction::SelectView(AppView::Connect)),
-                    ("Import", ToolsAction::OpenImport),
-                    ("Version history", ToolsAction::OpenHistory),
-                    ("Search memories", ToolsAction::OpenSearch),
-                    ("Settings", ToolsAction::OpenSettings),
-                ];
-                for (idx, (label, act)) in items.into_iter().enumerate() {
-                    if ui
-                        .add_sized(
-                            [168.0, 42.0],
-                            egui::Button::new(RichText::new(label).size(15.0)),
-                        )
-                        .clicked()
-                    {
-                        action = Some(act);
-                        close = true;
-                    }
-                    if idx % 2 == 1 {
-                        ui.end_row();
-                    }
-                }
-            });
-    });
-    if close || dismissed {
-        *open = false;
-    }
-    action
-}
-
 pub enum SettingsAction {
     SwitchVaultMode(VaultMode),
     ChooseVaultFolder,
@@ -281,7 +221,7 @@ pub enum SettingsAction {
 }
 
 #[allow(clippy::too_many_arguments)]
-pub fn show_settings_modal(
+pub fn show_preferences(
     ctx: &egui::Context,
     pal: &ThemePalette,
     open: &mut bool,
@@ -297,199 +237,228 @@ pub fn show_settings_modal(
         return None;
     }
     let mut action = None;
-    let mut close = false;
-    let dismissed = dialog(ctx, pal, "Settings", 540.0, |ui| {
-        ui.horizontal(|ui| {
-            ui.label(
-                RichText::new("Memory vault")
-                    .size(12.5)
-                    .strong()
-                    .color(pal.text),
-            );
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui.button("Choose folder…").clicked() {
-                    action = Some(SettingsAction::ChooseVaultFolder);
+    let mut close = ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape));
+    egui::CentralPanel::default()
+        .frame(egui::Frame::NONE.fill(egui::Color32::BLACK))
+        .show(ctx, |ui| {
+            let full = ui.available_rect_before_wrap();
+            let width = 680_f32.min(full.width() - 64.);
+            let area =
+                egui::Rect::from_center_size(full.center(), egui::vec2(width, full.height() - 44.));
+            ui.scope_builder(egui::UiBuilder::new().max_rect(area), |ui| {
+                ui.spacing_mut().button_padding = egui::vec2(12., 7.);
+                if ui.button("‹  Back to home").clicked() {
+                    close = true;
                 }
-                if has_starter {
-                    let active = snap.mode == VaultMode::Starter;
-                    if crate::theme::choice(
-                        ui,
-                        active,
-                        RichText::new("Starter").color(if active {
-                            pal.accent
+                ui.add_space(18.);
+                ui.label(
+                    RichText::new("Preferences")
+                        .size(28.)
+                        .strong()
+                        .color(egui::Color32::WHITE),
+                );
+                ui.add_space(16.);
+                egui::ScrollArea::vertical()
+                    .id_salt("full-preferences")
+                    .show(ui, |ui| {
+                        ui.set_min_width(ui.available_width());
+                        ui.spacing_mut().item_spacing.y = 8.;
+
+                        ui.horizontal(|ui| {
+                            ui.label(
+                                RichText::new("Memory vault")
+                                    .size(12.5)
+                                    .strong()
+                                    .color(pal.text),
+                            );
+                            ui.with_layout(
+                                egui::Layout::right_to_left(egui::Align::Center),
+                                |ui| {
+                                    if ui.button("Choose folder…").clicked() {
+                                        action = Some(SettingsAction::ChooseVaultFolder);
+                                    }
+                                    if has_starter {
+                                        let active = snap.mode == VaultMode::Starter;
+                                        if crate::theme::choice(
+                                            ui,
+                                            active,
+                                            RichText::new("Starter").color(if active {
+                                                pal.accent
+                                            } else {
+                                                pal.text_secondary
+                                            }),
+                                        )
+                                        .clicked()
+                                            && !active
+                                        {
+                                            action = Some(SettingsAction::SwitchVaultMode(
+                                                VaultMode::Starter,
+                                            ));
+                                        }
+                                    }
+                                    if has_shared {
+                                        let active = snap.mode == VaultMode::Shared;
+                                        if crate::theme::choice(
+                                            ui,
+                                            active,
+                                            RichText::new("Shared").color(if active {
+                                                pal.accent
+                                            } else {
+                                                pal.text_secondary
+                                            }),
+                                        )
+                                        .clicked()
+                                            && !active
+                                        {
+                                            action = Some(SettingsAction::SwitchVaultMode(
+                                                VaultMode::Shared,
+                                            ));
+                                        }
+                                    }
+                                },
+                            );
+                        });
+                        ui.label(
+                            RichText::new(&snap.vault_path)
+                                .size(11.0)
+                                .monospace()
+                                .color(pal.text_muted),
+                        );
+
+                        ui.add_space(12.0);
+                        ui.label(
+                            RichText::new("Interface theme")
+                                .size(12.0)
+                                .color(pal.text_muted),
+                        );
+                        ui.horizontal(|ui| {
+                            for t in AppTheme::ALL {
+                                let active = app_theme == t;
+                                if ui
+                                    .add(egui::Button::new(
+                                        RichText::new(t.label()).size(12.5).color(if active {
+                                            pal.accent
+                                        } else {
+                                            pal.text_secondary
+                                        }),
+                                    ))
+                                    .clicked()
+                                {
+                                    action = Some(SettingsAction::ChangeTheme(t));
+                                }
+                            }
+                        });
+
+                        ui.add_space(10.0);
+                        ui.label(
+                            RichText::new("Brain palette")
+                                .size(12.0)
+                                .color(pal.text_muted),
+                        );
+                        ui.horizontal(|ui| {
+                            for p in BrainPalette::ALL {
+                                let active = cortex.palette == p;
+                                if ui
+                                    .add(egui::Button::new(
+                                        RichText::new(p.name()).size(12.5).color(if active {
+                                            pal.accent
+                                        } else {
+                                            pal.text_secondary
+                                        }),
+                                    ))
+                                    .clicked()
+                                {
+                                    cortex.palette = p;
+                                    action = Some(SettingsAction::PrefsChanged);
+                                }
+                            }
+                        });
+
+                        ui.add_space(12.0);
+                        if ui
+                            .checkbox(&mut cortex.paused, "Pause floating motion (saves CPU/GPU)")
+                            .changed()
+                        {
+                            action = Some(SettingsAction::PrefsChanged);
+                        }
+                        let mut grouped = cortex.grouped;
+                        if ui
+                            .checkbox(&mut grouped, "Group related notes by project or tag")
+                            .changed()
+                        {
+                            cortex.grouped = grouped;
+                            action = Some(SettingsAction::ToggleGrouping);
+                        }
+
+                        if vault.mode() == VaultMode::Shared {
+                            let mut auto_on = automatic::is_enabled(vault);
+                            if ui
+                                .checkbox(
+                                    &mut auto_on,
+                                    "Smart Auto-Memory (capture_memory & Ctrl+V paste)",
+                                )
+                                .changed()
+                            {
+                                match automatic::set_enabled(vault, auto_on) {
+                                    Ok(()) => {
+                                        let w = if auto_on { "enabled" } else { "paused" };
+                                        action = Some(SettingsAction::Toast(
+                                            format!("Smart Auto-Memory {w}."),
+                                            false,
+                                        ));
+                                    }
+                                    Err(e) => {
+                                        action = Some(SettingsAction::Toast(e.to_string(), true))
+                                    }
+                                }
+                            }
+                        }
+
+                        let mut hist_on = history::is_enabled(vault);
+                        if ui
+                            .checkbox(
+                                &mut hist_on,
+                                "Local Version History (snapshots before edits)",
+                            )
+                            .changed()
+                        {
+                            match history::set_enabled(vault, hist_on) {
+                                Ok(()) => {
+                                    let w = if hist_on { "enabled" } else { "disabled" };
+                                    action = Some(SettingsAction::Toast(
+                                        format!("Version history {w}."),
+                                        false,
+                                    ));
+                                }
+                                Err(e) => action = Some(SettingsAction::Toast(e.to_string(), true)),
+                            }
+                        }
+
+                        ui.add_space(16.0);
+                        let emb_status = if embeddings::is_available() {
+                            "Potion 8M Ready (offline)"
                         } else {
-                            pal.text_secondary
-                        }),
-                    )
-                    .clicked()
-                        && !active
-                    {
-                        action = Some(SettingsAction::SwitchVaultMode(VaultMode::Starter));
-                    }
-                }
-                if has_shared {
-                    let active = snap.mode == VaultMode::Shared;
-                    if crate::theme::choice(
-                        ui,
-                        active,
-                        RichText::new("Shared").color(if active {
-                            pal.accent
+                            "Keyword mode (model not installed)"
+                        };
+                        let ram = if cached_ram_mb > 0.0 {
+                            cached_ram_mb
                         } else {
-                            pal.text_secondary
-                        }),
-                    )
-                    .clicked()
-                        && !active
-                    {
-                        action = Some(SettingsAction::SwitchVaultMode(VaultMode::Shared));
-                    }
-                }
+                            process_ram_mb()
+                        };
+                        ui.label(
+                            RichText::new(format!("{:.1} MB RAM  ·  {emb_status}", ram))
+                                .size(11.5)
+                                .color(pal.accent),
+                        );
+                        ui.label(
+                            RichText::new("Native Rust with wgpu")
+                                .size(11.0)
+                                .color(pal.text_muted),
+                        );
+                    });
             });
         });
-        ui.label(
-            RichText::new(&snap.vault_path)
-                .size(11.0)
-                .monospace()
-                .color(pal.text_muted),
-        );
-
-        ui.add_space(12.0);
-        ui.label(
-            RichText::new("Interface theme")
-                .size(12.0)
-                .color(pal.text_muted),
-        );
-        ui.horizontal(|ui| {
-            for t in AppTheme::ALL {
-                let active = app_theme == t;
-                if ui
-                    .add(egui::Button::new(
-                        RichText::new(t.label()).size(12.5).color(if active {
-                            pal.accent
-                        } else {
-                            pal.text_secondary
-                        }),
-                    ))
-                    .clicked()
-                {
-                    action = Some(SettingsAction::ChangeTheme(t));
-                }
-            }
-        });
-
-        ui.add_space(10.0);
-        ui.label(
-            RichText::new("Brain palette")
-                .size(12.0)
-                .color(pal.text_muted),
-        );
-        ui.horizontal(|ui| {
-            for p in BrainPalette::ALL {
-                let active = cortex.palette == p;
-                if ui
-                    .add(egui::Button::new(RichText::new(p.name()).size(12.5).color(
-                        if active {
-                            pal.accent
-                        } else {
-                            pal.text_secondary
-                        },
-                    )))
-                    .clicked()
-                {
-                    cortex.palette = p;
-                    action = Some(SettingsAction::PrefsChanged);
-                }
-            }
-        });
-
-        ui.add_space(12.0);
-        if ui
-            .checkbox(&mut cortex.paused, "Pause floating motion (saves CPU/GPU)")
-            .changed()
-        {
-            action = Some(SettingsAction::PrefsChanged);
-        }
-        let mut grouped = cortex.grouped;
-        if ui
-            .checkbox(&mut grouped, "Group related notes by project or tag")
-            .changed()
-        {
-            cortex.grouped = grouped;
-            action = Some(SettingsAction::ToggleGrouping);
-        }
-
-        if vault.mode() == VaultMode::Shared {
-            let mut auto_on = automatic::is_enabled(vault);
-            if ui
-                .checkbox(
-                    &mut auto_on,
-                    "Smart Auto-Memory (capture_memory & Ctrl+V paste)",
-                )
-                .changed()
-            {
-                match automatic::set_enabled(vault, auto_on) {
-                    Ok(()) => {
-                        let w = if auto_on { "enabled" } else { "paused" };
-                        action = Some(SettingsAction::Toast(
-                            format!("Smart Auto-Memory {w}."),
-                            false,
-                        ));
-                    }
-                    Err(e) => action = Some(SettingsAction::Toast(e.to_string(), true)),
-                }
-            }
-        }
-
-        let mut hist_on = history::is_enabled(vault);
-        if ui
-            .checkbox(
-                &mut hist_on,
-                "Local Version History (snapshots before edits)",
-            )
-            .changed()
-        {
-            match history::set_enabled(vault, hist_on) {
-                Ok(()) => {
-                    let w = if hist_on { "enabled" } else { "disabled" };
-                    action = Some(SettingsAction::Toast(
-                        format!("Version history {w}."),
-                        false,
-                    ));
-                }
-                Err(e) => action = Some(SettingsAction::Toast(e.to_string(), true)),
-            }
-        }
-
-        ui.add_space(16.0);
-        let emb_status = if embeddings::is_available() {
-            "Potion 8M Ready (offline)"
-        } else {
-            "Keyword mode (model not installed)"
-        };
-        let ram = if cached_ram_mb > 0.0 {
-            cached_ram_mb
-        } else {
-            process_ram_mb()
-        };
-        ui.label(
-            RichText::new(format!("{:.1} MB RAM  ·  {emb_status}", ram))
-                .size(11.5)
-                .color(pal.accent),
-        );
-        ui.label(
-            RichText::new("Native Rust with wgpu")
-                .size(11.0)
-                .color(pal.text_muted),
-        );
-
-        ui.add_space(10.0);
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            if ui.button("Done").clicked() {
-                close = true;
-            }
-        });
-    });
-    if close || dismissed {
+    if close {
         *open = false;
     }
     action

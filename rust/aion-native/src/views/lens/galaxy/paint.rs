@@ -2,7 +2,18 @@ use super::{Point, Projection, Scene, ThemePalette};
 use eframe::egui::{
     self, epaint::CubicBezierShape, vec2, Color32, FontId, Mesh, Painter, Pos2, Rect, Stroke,
 };
-use std::collections::HashSet;
+// Pale blue for earlier layers, warmer whites for recent events.
+fn time_tint(layer: usize, count: usize) -> Color32 {
+    let t = layer as f32 / count.saturating_sub(1).max(1) as f32;
+    let a = Color32::from_rgb(97, 171, 247);
+    let b = Color32::from_rgb(191, 217, 255);
+    let c = Color32::from_rgb(255, 200, 139);
+    if t < 0.65 {
+        a.lerp_to_gamma(b, t / 0.65)
+    } else {
+        b.lerp_to_gamma(c, (t - 0.65) / 0.35)
+    }
+}
 
 pub(super) struct Frame<'a> {
     pub painter: &'a Painter,
@@ -53,7 +64,6 @@ impl Frame<'_> {
             .filter(|&(a, b)| linked(a, b) && self.focus != Some(a) && self.focus != Some(b));
         let main = rest.clone().filter(|&(a, b)| active(a, b));
         let faint = rest.filter(|&(a, b)| !active(a, b));
-        let mut seen = HashSet::new();
         for (a, b) in focus
             .chain(main)
             .chain(faint)
@@ -65,7 +75,7 @@ impl Frame<'_> {
             let color = if lit {
                 self.pal.accent
             } else if local {
-                left.tint
+                time_tint(left.layer, scene.dates.len())
             } else {
                 self.pal.text_secondary
             };
@@ -80,8 +90,7 @@ impl Frame<'_> {
             } else {
                 0.14
             };
-            // The direct trace follows its moving endpoints. Ease it into the shared,
-            // deduplicated anatomical routes only as the stars approach their sites.
+
             let strength = if !lit {
                 // Timelines overlay different dates. Keep the dense vertical weave behind
                 // each layer, with paths touching today's recorded events still visible.
@@ -92,44 +101,38 @@ impl Frame<'_> {
             } else {
                 strength
             };
-            let mut routed = false;
-            let nerve = ((self.camera.mix[1] - 0.9) * 10.).clamp(0., 1.);
-            if nerve > 0. {
-                if let Some(routes) = &scene.routes {
-                    for (i, j) in routes.route(&left.branch, &right.branch) {
-                        routed = true;
-                        if !seen.insert((i.min(j), i.max(j))) {
-                            continue;
-                        }
-                        let ends = [i, j].map(|ix| self.camera.nerve(routes.point(ix)));
-                        let alpha = nerve
-                            * if !local && !lit {
-                                strength * 1.65
-                            } else {
-                                strength
-                            };
-                        if scene.glow && (!self.busy || lit) {
-                            self.painter
-                                .line_segment(ends, Stroke::new(4_f32, light(color, alpha * 0.13)));
-                        }
-                        self.painter.line_segment(
-                            ends,
-                            Stroke::new(if lit { 1.6_f32 } else { 1_f32 }, light(color, alpha)),
-                        );
-                    }
-                }
-            }
-            let strength = if routed {
-                strength * (1. - nerve)
-            } else {
-                strength
-            };
             if strength < 0.004 {
                 continue;
             }
             let (p, q) = (self.points[a].pos, self.points[b].pos);
             let d = q - p;
             if d.length_sq() < 1. {
+                continue;
+            }
+            if self.camera.mix[0] > 0.02 && self.camera.mix[0] < 0.98 {
+                continue;
+            }
+            if self.camera.mix[0] > 0.5 {
+                // Follow a short arc in the model's orbital plane. Clip each
+                // segment against the projected hot annulus as well as the core.
+                let alpha = if lit {
+                    0.46
+                } else if self.focus.is_some() {
+                    0.016
+                } else {
+                    0.072
+                };
+                let ink = Color32::from_rgb(255, 221, 173).gamma_multiply(alpha);
+                let stroke = Stroke::new(if lit { 0.82_f32 } else { 0.57 }, ink);
+                let mut prev = None;
+                for k in 0..=36 {
+                    let t = k as f32 / 36.;
+                    let pos = self.camera.orbital_arc(left.galaxy, right.galaxy, t);
+                    if let (Some(a), Some(b)) = (prev, pos) {
+                        self.painter.line_segment([a, b], stroke);
+                    }
+                    prev = pos;
+                }
                 continue;
             }
             let stroke = Stroke::new(
@@ -170,7 +173,11 @@ impl Frame<'_> {
         // wash out the foreground when several points project onto one place.
         let mut dots = Vec::with_capacity(self.points.len());
         for (i, p) in self.points.iter().enumerate().filter(|(_, p)| p.drawn) {
-            let tint = scene.stars[i].tint;
+            let tint = if self.camera.mix[0] > 0.5 || p.hot {
+                scene.stars[i].tint
+            } else {
+                time_tint(scene.stars[i].layer, scene.dates.len())
+            };
             let strength = if !p.active {
                 0.14
             } else if self.focus.is_some() && !p.hot {
@@ -179,7 +186,7 @@ impl Frame<'_> {
                 1.
             };
             let radius = if p.hot {
-                4.1
+                3.2
             } else if self.busy {
                 2.1
             } else {
@@ -188,14 +195,39 @@ impl Frame<'_> {
                     .filter(|&&j| self.points[j].active)
                     .take(8)
                     .count();
-                2.55 + degree as f32 * 0.13 + p.depth.clamp(-0.65, 0.65)
+                1.73 + degree as f32 * 0.095 + p.depth.clamp(-0.84, 0.84)
+            };
+            let (radius, tint) = if self.camera.mix[0] > 0.5 {
+                let seed = super::hash(&scene.stars[i].path);
+                let size = 0.83 + (seed % 101) as f32 * 0.006 + 0.18 * p.depth;
+                let hot = if self.focus == Some(i) {
+                    0.67
+                } else if p.hot {
+                    0.28
+                } else {
+                    0.
+                };
+                let warm = Color32::from_rgb(255, 192, 118);
+                (size + hot, if p.hot { tint } else { warm })
+            } else {
+                (radius, tint)
             };
             if let Some(mesh) = &mut halos {
-                let span = radius * if self.busy { 11. } else { 15. };
+                let span = radius
+                    * if self.camera.mix[0] > 0.5 {
+                        10.
+                    } else if self.busy {
+                        12.
+                    } else {
+                        18.
+                    };
                 mesh.add_rect_with_uv(
                     Rect::from_center_size(p.pos, vec2(span, span)),
                     Rect::from_min_max(Pos2::ZERO, egui::pos2(1., 1.)),
-                    light(tint, strength * 0.66),
+                    light(
+                        tint,
+                        strength * (0.64 + 0.38 * self.camera.mix[0]) * scene.pulse,
+                    ),
                 );
             }
             let changed = p.active && scene.activity.contains(&scene.stars[i].path);
@@ -206,12 +238,30 @@ impl Frame<'_> {
                 self.painter.add(mesh);
             }
         }
+        dots.sort_unstable_by(|a, b| a.0.depth.total_cmp(&b.0.depth));
         for (p, tint, r, strength, changed) in dots {
+            if self.camera.mix[0] > 0.5 {
+                let core = Color32::from_rgb(255, 244, 214);
+                let intensity = 0.65 + 0.35 * (r / 1.7).min(1.);
+                self.painter
+                    .circle_filled(p.pos, r, core.gamma_multiply(strength * intensity));
+                continue;
+            }
             self.painter
                 .circle_filled(p.pos, r, tint.gamma_multiply(strength));
             if p.active {
-                self.painter
-                    .circle_filled(p.pos, r * 0.48, light(Color32::WHITE, strength * 0.85));
+                self.painter.circle_filled(
+                    p.pos,
+                    r * 0.74,
+                    light(Color32::WHITE, strength * scene.pulse),
+                );
+                if p.hot && !self.busy && scene.glow {
+                    self.painter.circle_stroke(
+                        p.pos,
+                        r + 1.65,
+                        Stroke::new(0.65_f32, light(tint, strength * 0.88)),
+                    );
+                }
             }
             if changed {
                 self.painter.circle_stroke(
@@ -222,6 +272,9 @@ impl Frame<'_> {
             }
         }
         if let Some(i) = self.focus.filter(|&i| self.points[i].drawn) {
+            if self.camera.mix[0] > 0.5 {
+                return;
+            }
             self.painter.circle_stroke(
                 self.points[i].pos,
                 9.5,
@@ -279,12 +332,10 @@ impl Frame<'_> {
                 false,
             );
         }
-        let [galaxy, _, time] = self.camera.mix;
-        if galaxy < 0.95 && time < 0.95 {
+        if self.camera.mix[2] < 0.95 {
             return;
         }
-        let dates = time >= 0.95;
-        let names = if dates { &scene.dates } else { &scene.groups };
+        let names = &scene.dates;
         let mut bounds = vec![Rect::NOTHING; names.len()];
         for (star, p) in scene
             .stars
@@ -292,24 +343,14 @@ impl Frame<'_> {
             .zip(self.points)
             .filter(|(_, p)| p.drawn && p.active)
         {
-            let i = if dates { star.layer } else { star.group };
+            let i = star.layer;
             bounds[i].extend_with(p.pos);
         }
         // Cap the number of text layouts on vaults with many distinct tags/days.
-        let stride = names.len().div_ceil(if dates { 9 } else { 36 }).max(1);
+        let stride = names.len().div_ceil(9).max(1);
         for (i, area) in bounds.into_iter().enumerate().step_by(stride) {
             if !area.is_negative() {
-                let name = &names[i];
-                label(
-                    area,
-                    name,
-                    if dates {
-                        self.pal.text_secondary
-                    } else {
-                        super::color(name)
-                    },
-                    dates,
-                );
+                label(area, &names[i], self.pal.text_secondary, true);
             }
         }
     }

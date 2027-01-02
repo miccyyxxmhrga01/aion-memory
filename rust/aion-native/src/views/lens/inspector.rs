@@ -1,6 +1,12 @@
 use super::*;
 impl Lens {
-    fn detail(&mut self, ui: &mut egui::Ui, pal: &ThemePalette, action: &mut Option<Action>) {
+    pub(super) fn detail(
+        &mut self,
+        home: bool,
+        ui: &mut egui::Ui,
+        pal: &ThemePalette,
+        action: &mut Option<Action>,
+    ) {
         let ix = self.index.as_ref().unwrap();
         let mut change = None;
         let mut anchor = None;
@@ -11,7 +17,14 @@ impl Lens {
                 .map(|i| &ix.entries[*i])
                 .find(|e| e.note.path == path)
             {
-                if ui.button("‹  Back to results").clicked() {
+                if ui
+                    .button(if home {
+                        "Close"
+                    } else {
+                        "‹  Back to results"
+                    })
+                    .clicked()
+                {
                     self.selected = None;
                     return;
                 }
@@ -126,6 +139,16 @@ impl Lens {
                             .selectable(true),
                         );
                         ui.add_space(4.);
+                        ui.add(
+                            egui::Label::new(
+                                RichText::new(format!("ID  {}", entry.note.metadata.id))
+                                    .monospace()
+                                    .size(11.5)
+                                    .color(pal.text_secondary),
+                            )
+                            .wrap()
+                            .selectable(true),
+                        );
                         let links = self.scene.related(&path);
                         if !links.is_empty() {
                             ui.strong("Linked in this selection");
@@ -177,7 +200,7 @@ impl Lens {
                     .layout(Layout::top_down(Align::Min)),
                 |ui| {
                     ui.set_clip_rect(list.intersect(ui.clip_rect()));
-                    self.detail(ui, pal, action);
+                    self.detail(false, ui, pal, action);
                 },
             );
             return;

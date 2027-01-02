@@ -2,7 +2,7 @@
 
 Open **Ask Aion** at the bottom of Home. Use **Include archived sources** to rank saved notes, imported conversations and file passages together. Select a citation to open the exact note line or highlighted line within the original message. **Show on brain** highlights each matching note or source once.
 
-With the [optional local model](../README.md#local-discovery), “car wheels” can retrieve a passage about an automobile needing new tires. Without it, Aion matches keywords. Date filters apply to notes and dated messages. Project, tag and other note filters apply only to notes. The archive search includes all non-excluded sources in the selected vault.
+With the [optional local model](guide.md#local-discovery), “car wheels” can retrieve a passage about an automobile needing new tires. Without it, Aion matches keywords. Date filters apply to notes and dated messages. Project, tag and other note filters apply only to notes. The archive search includes all non-excluded sources in the selected vault.
 
 Choose **First mention** or ask “When did we first discuss Atlas?” to sort by the earliest recorded evidence. Aion uses the note creation day, original message timestamp or live receipt time shown beside the result. Imported material with no parseable date comes last and is omitted from date ranges. A date on a note describes the file, so an edited passage may be newer. A match can be a paraphrase. Check the cited wording before attributing an idea.
 
@@ -22,7 +22,7 @@ Send JSON by POST to the local server or the desktop bridge. Only the desktop br
 | `/api/knowledge/related` | `{"path":"01_Core_Memory/Parking.md"}` | `related_memories(path="01_Core_Memory/Parking.md")` |
 | `/api/knowledge/insights` | `{"project":"Atlas"}` | `memory_insights(filters={"project":"Atlas"})` |
 
-**Ask Aion** ranks passages by word overlap, rare terms and local embedding similarity. The [model setup](../README.md#local-discovery) is optional. The response reports the actual mode, either `hybrid` or `keyword`. Request `"mode":"keyword"` to skip the model. The original `search_memories` tool still requires every query term.
+**Ask Aion** ranks passages by word overlap, rare terms and local embedding similarity. The [model setup](guide.md#local-discovery) is optional. The response reports the actual mode, either `hybrid` or `keyword`. Request `"mode":"keyword"` to skip the model. The original `search_memories` tool still requires every query term.
 
 Long lines use overlapping excerpts of up to 400 characters. Aion keeps words intact when they fit. For a short two-term hybrid query, a weak match on one word needs additional evidence from the passage. Search can still miss an ambiguous phrase. Include a distinguishing detail when checking a result.
 

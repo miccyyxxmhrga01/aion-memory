@@ -39,7 +39,7 @@ Saving or restoring a note in Aion updates the project files. Changes from anoth
 Go to **Rules & model** and choose a local model.
 
 - **TF-IDF** is ready immediately. It measures weighted word overlap and suggests a tag from a similar note. Without useful tags it can suggest a recurring title word.
-- **Potion 8M** uses the [optional offline discovery model](../README.md#local-discovery) to compare meaning. If the weights are unavailable, the dashboard reports that similarity rules and model suggestions are paused. Exact rules continue to work. Choose TF-IDF to resume similarity matching without downloading weights.
+- **Potion 8M** uses the [optional offline discovery model](guide.md#local-discovery) to compare meaning. If the weights are unavailable, the dashboard reports that similarity rules and model suggestions are paused. Exact rules continue to work. Choose TF-IDF to resume similarity matching without downloading weights.
 - **Exact rules only** disables similarity and neighbor suggestions.
 
 Models compare the display title and first 1,600 body characters. They use only the active vault and discard user-derived vectors after the request. Neither model calls a remote inference service. Similarity scores measure relevance and cannot establish truth.

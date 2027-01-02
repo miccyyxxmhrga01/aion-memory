@@ -1,8 +1,7 @@
 use super::*;
 use egui::{Rect, Stroke, Ui};
-use galaxy::Form;
 
-fn section(ui: &mut Ui, rect: Rect, render: impl FnOnce(&mut Ui)) {
+pub(super) fn section(ui: &mut Ui, rect: Rect, render: impl FnOnce(&mut Ui)) {
     ui.scope_builder(
         egui::UiBuilder::new()
             .max_rect(rect)
@@ -33,6 +32,7 @@ impl Lens {
         placed: &[PlacedNode],
         paused: bool,
     ) -> Option<Action> {
+        self.scene.home = false;
         self.index.get_or_insert_with(|| Index::load(vault));
         self.refresh(snapshot, placed);
         let paused = paused || ctx.input(|i| !i.focused || i.viewport().minimized == Some(true));
@@ -88,10 +88,6 @@ impl Lens {
                 let jump = self.keyboard(ctx, &mut open);
                 let mut hovered = None;
                 let mut graph = canvas.shrink2(vec2(14., 13.));
-                let mut tabs = graph;
-                tabs.max.y = tabs.top() + 35.;
-                section(ui, tabs, |ui| self.form_bar(ui, p));
-                graph.min.y = tabs.bottom() + 2.;
                 let mut input = graph;
                 input.min.y = input.bottom() - 48.;
                 section(ui, input, |ui| self.composer(ui, p, vault));
@@ -140,29 +136,8 @@ impl Lens {
                         } else {
                             "Memories"
                         };
-                        if theme::choice(
-                            ui,
-                            !self.view_settings,
-                            format!("{}  {}", heading, self.ids.len()),
-                        )
-                        .clicked()
-                        {
-                            self.view_settings = false;
-                            self.selected = None;
-                        }
-                        if theme::choice(ui, self.view_settings, "Inspector")
-                            .on_hover_text("Graph appearance, grouping and motion")
-                            .clicked()
-                        {
-                            self.view_settings = true;
-                            self.scene.list_hover = None;
-                        }
+                        ui.heading(format!("{}  {}", heading, self.ids.len()));
                     });
-                    ui.add_space(2.);
-                    if self.view_settings {
-                        self.inspector(ui, p, &mut action);
-                        return;
-                    }
                     self.focus_bar(ui, p);
                     let mut list = ui.available_rect_before_wrap();
                     let mut footer = list;
@@ -207,9 +182,11 @@ impl Lens {
                         } else if self.filter.scope == Scope::Universe {
                             "Choose a project to export"
                         } else {
-                            "Review before copying"
+                            ""
                         };
-                        ui.label(RichText::new(hint).size(12.5).color(p.text_muted));
+                        if !hint.is_empty() {
+                            ui.label(RichText::new(hint).size(12.5).color(p.text_muted));
+                        }
                     });
                     if self.ask.pending() || self.ask.error.is_some() || self.ids.is_empty() {
                         section(ui, list, |ui| {
@@ -241,59 +218,7 @@ impl Lens {
         action
     }
 
-    fn form_bar(&mut self, ui: &mut Ui, p: &ThemePalette) {
-        ui.spacing_mut().item_spacing.x = 5.;
-        let compact = ui.available_width() < 550.;
-        ui.spacing_mut().button_padding.x = if compact { 6. } else { 11. };
-        ui.horizontal_centered(|ui| {
-            for (form, label) in [
-                (Form::Galaxy, "Galaxies"),
-                (Form::Brain, "Brain"),
-                (Form::Timeline, "Timeline"),
-            ] {
-                if theme::choice(ui, self.scene.form == form, label).clicked() {
-                    self.scene.form = form;
-                    if form == Form::Timeline && !self.traveling {
-                        self.set_travel(true);
-                    }
-                }
-            }
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                if theme::choice(
-                    ui,
-                    self.traveling,
-                    if compact { "Time" } else { "Time travel" },
-                )
-                .on_hover_text("Scrub recorded activity across any layout")
-                .clicked()
-                {
-                    self.set_travel(!self.traveling);
-                }
-                if ui
-                    .button(if compact { "Reset" } else { "Reset view" })
-                    .on_hover_text("Restore orbit, zoom and pan")
-                    .clicked()
-                {
-                    self.scene.reset();
-                }
-                if ui.available_width() > 180. {
-                    ui.label(
-                        RichText::new(format!(
-                            "{} visible",
-                            self.scene
-                                .visible
-                                .as_ref()
-                                .map_or(self.scope_ids.len(), BTreeSet::len)
-                        ))
-                        .color(p.text_muted)
-                        .size(13.),
-                    );
-                }
-            });
-        });
-    }
-
-    fn set_travel(&mut self, enabled: bool) {
+    pub(super) fn set_travel(&mut self, enabled: bool) {
         self.traveling = enabled;
         if !self.time_dirty {
             self.scene.sync_history(&self.travel, enabled);
@@ -305,7 +230,9 @@ impl Lens {
     fn focus_bar(&mut self, ui: &mut Ui, p: &ThemePalette) {
         let active = self.focused() || self.ask.pending() || self.ask.error.is_some();
         ui.horizontal(|ui| {
-            let status = if self.ask.mode.is_some() {
+            let status = if self.highlighted.is_some() {
+                "Highlighted paths"
+            } else if self.ask.mode.is_some() {
                 if self.ask.results.len() == 1 {
                     "Cited passage"
                 } else {
@@ -384,7 +311,7 @@ impl Lens {
         });
     }
 
-    fn pick_scope(&mut self, ui: &mut Ui, width: f32) {
+    pub(super) fn pick_scope(&mut self, ui: &mut Ui, width: f32) {
         let mut scope = self.filter.scope.clone();
         let picker = egui::ComboBox::from_id_salt("lens_scope")
             .width(width)
@@ -405,7 +332,7 @@ impl Lens {
             self.switch_scope(scope);
         }
     }
-    fn pick_domain(&mut self, ui: &mut Ui) {
+    pub(super) fn pick_domain(&mut self, ui: &mut Ui) {
         let picker = egui::ComboBox::from_id_salt("compact_domain")
             .width(135.)
             .truncate()
@@ -522,6 +449,10 @@ impl Lens {
                     {
                         self.filter.domain = name.filter(|_| !chosen).map(str::to_owned);
                     }
+                }
+                // The results pane already lists the entire focused selection.
+                if !self.traveling && self.focused() && self.ids.len() <= 3 {
+                    return;
                 }
                 ui.add_space(9.);
                 ui.separator();
@@ -640,7 +571,7 @@ impl Lens {
                 }
                 self.travel.pause();
                 self.selected = None;
-                self.view_settings = false;
+
                 self.ask.invalidate();
                 self.sync_selection();
                 self.ask.submit(
@@ -655,19 +586,20 @@ impl Lens {
         });
     }
 
-    fn scrubber(&mut self, ui: &mut Ui, p: &ThemePalette) {
+    pub(super) fn scrubber(&mut self, ui: &mut Ui, p: &ThemePalette) {
         ui.spacing_mut().item_spacing = vec2(5., 3.);
         ui.spacing_mut().button_padding.x = 8.;
         let days = self.travel.days();
         if days.is_empty() {
+            if ui.button("Live").clicked() {
+                self.scene.form = galaxy::Form::Brain;
+                self.set_travel(false);
+            }
             ui.label(RichText::new("No dated activity").color(p.accent));
             ui.label(
                 RichText::new("These notes have no recorded dates or revisions.")
                     .color(p.text_secondary),
             );
-            if ui.button("Exit time travel").clicked() {
-                self.set_travel(false);
-            }
             return;
         };
         let (first, last) = self.travel.range();
@@ -729,9 +661,12 @@ impl Lens {
             }
             if ui
                 .button("Live")
-                .on_hover_text("Return to all current memories")
+                .on_hover_text("Return to the current selection")
                 .clicked()
             {
+                if self.scene.form == galaxy::Form::Timeline {
+                    self.scene.form = galaxy::Form::Brain;
+                }
                 self.set_travel(false);
             }
         });
@@ -789,10 +724,10 @@ impl Lens {
         }
     }
 
-    fn inspector(&mut self, ui: &mut Ui, p: &ThemePalette, action: &mut Option<Action>) {
+    pub(super) fn inspector(&mut self, ui: &mut Ui, p: &ThemePalette, action: &mut Option<Action>) {
         ScrollArea::vertical().id_salt("appearance").show(ui,|ui|{
             ui.add_space(6.);
-            eyebrow(ui,p,"GROUP GALAXIES BY");
+            eyebrow(ui,p,"GROUP BY");
             ui.horizontal(|ui|{
                 let changed=ui.selectable_value(&mut self.scene.by_assistant,false,"Domain").changed() |
                     ui.selectable_value(&mut self.scene.by_assistant,true,"Assistant").changed();
@@ -801,15 +736,20 @@ impl Lens {
             ui.add_space(6.);
             ui.separator();
             eyebrow(ui,p,"DISPLAY");
-            ui.checkbox(&mut self.scene.labels,"Labels");
+            ui.checkbox(&mut self.scene.labels,"Timeline dates in Context Lens");
             ui.checkbox(&mut self.scene.threads,"Linked paths");
             ui.checkbox(&mut self.scene.glow,"Node glow");
-            if ui.button("Theme and settings").clicked(){*action=Some(Action::Settings);}
+            ui.add_space(6.);
+            ui.horizontal(|ui| {
+                if ui.button("Zoom out").clicked(){self.scene.zoom(0.8);}
+                if ui.button("Zoom in").clicked(){self.scene.zoom(1.25);}
+                if ui.button("Reset view").clicked(){self.scene.reset();}
+            });
             ui.add_space(5.);
             ui.separator();
             eyebrow(ui,p,"MOTION");
-            if ui.checkbox(&mut self.scene.reduced,"Reduce motion").changed(){
-                if self.scene.reduced { self.scene.rotate=false;self.travel.pause(); }
+            if ui.add_enabled(!theme::system_reduced_motion(),egui::Checkbox::new(&mut self.scene.reduced,"Reduce motion")).changed(){
+                if self.scene.reduced { self.travel.pause(); }
                 *action=Some(Action::Reduced(self.scene.reduced));
             }
             ui.add_enabled_ui(!self.scene.reduced,|ui|{
@@ -817,9 +757,15 @@ impl Lens {
                 ui.add(egui::Slider::new(&mut self.scene.speed,0.1..=2.0).text("Speed").suffix("×"));
             });
             ui.separator();
-            ui.label(RichText::new("Drag to orbit, scroll to zoom and Shift-drag to pan. Use ↑ ↓ to select, Enter to open, Esc to go back.").color(p.text_secondary).size(13.));
-            if ui.add_enabled(!self.ids.is_empty(),egui::Button::new("Highlight on dashboard")).clicked(){
-                *action=Some(Action::Map(self.paths()));
+            ui.label(RichText::new("Drag to orbit, Shift-drag to pan and scroll to zoom. Use ↑ ↓ to select (Alt + ↑ ↓ on Brain), Enter to open, Esc to go back.").color(p.text_secondary).size(13.));
+            if self.scene.form != galaxy::Form::Timeline && ui.checkbox(&mut self.traveling,"Time travel in this view").changed(){
+                self.set_travel(self.traveling);
+            }
+            if self.traveling && !self.time_dirty && !self.travel.days().is_empty(){
+                ui.separator();
+                eyebrow(ui,p,"RECORDED RANGE");
+                self.range_picker(ui);
+                ui.label(RichText::new(self.travel.notice()).size(12.).color(p.text_secondary));
             }
             let n=self.index.as_ref().unwrap().withheld;
             if n>0 {ui.label(RichText::new(format!("{n} withheld across vault")).size(13.).color(p.text_muted)).on_hover_text("Inactive or unconfirmed notes remain available in Memories.");}

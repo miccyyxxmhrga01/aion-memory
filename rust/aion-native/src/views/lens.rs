@@ -1,5 +1,6 @@
 //! One selection for the graph, keyboard list, local citations and reviewed export.
 mod ask;
+mod canvas;
 mod galaxy;
 mod inspector;
 mod travel;
@@ -18,7 +19,10 @@ use std::collections::{BTreeMap, BTreeSet};
 
 pub enum Action {
     Original(String),
-    Map(BTreeSet<String>),
+    Navigate(super::AppView),
+    New,
+    Import,
+    History,
     Changed,
     Copied,
     Settings,
@@ -43,7 +47,8 @@ pub struct Lens {
     anchor: Option<String>,
     ask: ask::Ask,
     focus_ask: bool,
-    view_settings: bool,
+    hub: canvas::Hub,
+    highlighted: Option<BTreeSet<String>>,
     blocked: bool,
     travel: travel::Travel,
     traveling: bool,
@@ -76,13 +81,20 @@ impl Lens {
         self.scene.routes = routes;
         self.scene.reduced = reduced;
     }
+    pub fn brain_preferences(&mut self, cortex: &crate::sculpture::CortexState) {
+        self.scene.brain.palette = cortex.palette;
+        self.scene.brain.paused = cortex.paused;
+        if self.scene.brain.grouped != cortex.grouped {
+            self.scene.brain.grouped = cortex.grouped;
+            self.previous = None;
+        }
+    }
     pub fn block_input(&mut self, blocked: bool) {
         self.blocked = blocked;
     }
     pub fn focus_search(&mut self) {
         self.focus_query = true;
         self.preview = None;
-        self.view_settings = false;
     }
     pub fn project(&mut self, name: String) {
         self.switch_scope(Scope::Project(name));
@@ -93,9 +105,10 @@ impl Lens {
             ..Default::default()
         };
         self.selected = None;
-        self.view_settings = false;
+
         self.scene.reset();
-        self.traveling = false;
+        self.highlighted = None;
+        self.traveling = self.scene.form == galaxy::Form::Timeline;
         self.travel = travel::Travel::default();
         self.ask.clear();
         self.previous = None;
@@ -200,6 +213,10 @@ impl Lens {
             self.ids
                 .retain(|&id| connected.contains(ix.entries[id].note.path.as_str()));
         }
+        if let Some(set) = &self.highlighted {
+            self.ids
+                .retain(|&id| set.contains(&ix.entries[id].note.path));
+        }
         if self.ask.mode.is_some() {
             let rank: BTreeMap<_, _> = self
                 .ask
@@ -243,7 +260,8 @@ impl Lens {
         self.scene.spotlight = self.focused().then(|| self.paths());
     }
     fn focused(&self) -> bool {
-        self.anchor.is_some()
+        self.highlighted.is_some()
+            || self.anchor.is_some()
             || self.filter.domain.is_some()
             || !self.filter.query.trim().is_empty()
             || self.ask.mode.is_some()
@@ -256,15 +274,17 @@ impl Lens {
             .collect()
     }
     fn reset_focus(&mut self) {
+        self.highlighted = None;
         self.filter.domain = None;
         self.filter.query.clear();
         self.selected = None;
         self.anchor = None;
         self.ask.clear();
-        self.view_settings = false;
+
         self.sync_selection();
     }
     fn focus_on(&mut self, path: String) {
+        self.highlighted = None;
         self.ask.clear();
         self.filter.domain = None;
         self.filter.query.clear();
@@ -274,7 +294,7 @@ impl Lens {
     }
     fn view_note(&mut self, path: String) {
         self.selected = Some(path);
-        self.view_settings = false;
+
         self.scene.list_hover = None;
         self.cursor = None;
         self.travel.pause();
@@ -302,7 +322,7 @@ impl Lens {
         }
         if self.ask.poll(vault, &self.filter) {
             self.sync_selection();
-            self.view_settings = false;
+
             self.selected = match self.ask.results.as_slice() {
                 [only] if self.ids.len() == 1 => Some(only.path.clone()),
                 _ => None,
@@ -330,7 +350,6 @@ impl Lens {
                 return false;
             }
             if prev || next {
-                self.view_settings = false;
                 self.scene.list_hover = None;
                 let last = self.ids.len() - 1;
                 self.cursor = Some(match self.cursor {
@@ -611,7 +630,7 @@ mod tests {
                     match mode {
                         1 => "Review context",
                         2 => "Copy reviewed context",
-                        _ => "Galaxies",
+                        _ => "Review context",
                     },
                 ] {
                     assert!(

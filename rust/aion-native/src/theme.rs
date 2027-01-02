@@ -189,6 +189,22 @@ pub fn load_fonts(ctx: &egui::Context) {
     ctx.set_fonts(fonts);
 }
 
+#[cfg(windows)]
+pub fn system_reduced_motion() -> bool {
+    #[link(name = "user32")]
+    extern "system" {
+        fn SystemParametersInfoW(action: u32, param: u32, value: *mut i32, flags: u32) -> i32;
+    }
+    let mut animated = 1;
+    // SPI_GETCLIENTAREAANIMATION writes one Win32 BOOL and never changes OS preferences.
+    unsafe { SystemParametersInfoW(0x1042, 0, &mut animated, 0) != 0 && animated == 0 }
+}
+
+#[cfg(not(windows))]
+pub fn system_reduced_motion() -> bool {
+    false
+}
+
 pub fn apply_theme(ctx: &egui::Context, theme: AppTheme) {
     let pal = theme.palette();
     let mut style = (*ctx.style()).clone();
@@ -240,6 +256,19 @@ pub fn apply_theme(ctx: &egui::Context, theme: AppTheme) {
 
     visuals.widgets.hovered.expansion = 0.0;
     visuals.widgets.active.expansion = 0.0;
+    for (state, fill, edge) in [
+        (&mut visuals.widgets.inactive, 13, 60),
+        (&mut visuals.widgets.hovered, 29, 144),
+        (&mut visuals.widgets.active, 38, 210),
+    ] {
+        state.bg_fill = Color32::from_gray(fill);
+        state.weak_bg_fill = state.bg_fill;
+        state.bg_stroke = Stroke::new(1_f32, Color32::from_gray(edge));
+        state.fg_stroke = Stroke::new(1_f32, Color32::from_gray(240));
+        state.corner_radius = CornerRadius::same(7);
+    }
+    visuals.selection.bg_fill = Color32::from_gray(44);
+    visuals.selection.stroke = Stroke::new(1_f32, Color32::WHITE);
     style.visuals = visuals;
     style
         .text_styles
@@ -253,7 +282,7 @@ pub fn apply_theme(ctx: &egui::Context, theme: AppTheme) {
     ctx.set_style(style);
 }
 
-pub use crate::brand::{draw_aion_logo, make_window_icon};
+pub use crate::brand::make_window_icon;
 
 pub fn kind_color(kind: aion_core::Kind) -> Color32 {
     match kind {
@@ -324,31 +353,11 @@ pub fn focus_ring(ui: &egui::Ui, response: &egui::Response) {
 }
 
 pub fn primary(ui: &mut egui::Ui, text: impl Into<egui::WidgetText>) -> egui::Response {
-    let accent = ui.visuals().selection.stroke.color;
-    let response = ui
-        .scope(|ui| {
-            let widgets = &mut ui.visuals_mut().widgets;
-            for (state, amount) in [
-                (&mut widgets.inactive, 0),
-                (&mut widgets.hovered, 32),
-                (&mut widgets.active, -38),
-            ] {
-                let channel = |c: u8| (i32::from(c) + amount).clamp(0, 255) as u8;
-                let fill = Color32::from_rgb(
-                    channel(accent.r()),
-                    channel(accent.g()),
-                    channel(accent.b()),
-                );
-                state.weak_bg_fill = fill;
-                state.bg_fill = fill;
-                state.bg_stroke = Stroke::NONE;
-            }
-            ui.add(
-                egui::Button::new(text.into().color(Color32::from_rgb(4, 16, 24)))
-                    .min_size(egui::vec2(0., 32.)),
-            )
-        })
-        .inner;
+    let response = ui.add(
+        egui::Button::new(text.into().color(Color32::WHITE))
+            .stroke(Stroke::new(1_f32, Color32::from_gray(125)))
+            .min_size(egui::vec2(0., 32.)),
+    );
     focus_ring(ui, &response);
     response
 }

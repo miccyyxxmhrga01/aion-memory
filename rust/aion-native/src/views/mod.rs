@@ -16,6 +16,7 @@ use std::time::Instant;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AppView {
     Home,
+    Activity,
     Lens,
     Explore,
     Memories,
@@ -87,7 +88,7 @@ mod tests {
             for item in frame.shapes {
                 if let Shape::Text(text) = item.shape {
                     let name = text.galley.text();
-                    if ["Home", "Connect", "Copy context", "+ New memory", "Ask"].contains(&name) {
+                    if ["Home", "Settings", "Ask"].contains(&name) {
                         let rect = text.galley.rect.translate(text.pos.to_vec2());
                         assert!(
                             item.clip_rect.expand(1.).contains_rect(rect),
@@ -101,31 +102,52 @@ mod tests {
                     }
                 }
             }
-            assert_eq!(found.len(), 6, "missing controls at {width}");
+            assert_eq!(found.len(), 3, "missing controls at {width}");
         }
     }
 
     #[test]
-    fn tools_dialog_is_readable_and_dismisses_with_escape() {
+    fn settings_page_is_readable_and_dismisses_with_escape() {
+        // Settings must replace the canvas, including its GPU callback.
         let ctx = Context::default();
-        let mut open = true;
-        for t in [
-            theme::AppTheme::Night,
-            theme::AppTheme::Plum,
-            theme::AppTheme::Spruce,
+        let vault = Vault::detect(
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../vault"),
+            None,
+        )
+        .unwrap();
+        let snapshot = vault.snapshot();
+        let mut lens = lens::Lens::default();
+        lens.settings();
+        theme::apply_theme(&ctx, theme::AppTheme::Night);
+        let mut draw = |ctx: &Context| {
+            lens.canvas(
+                ctx,
+                &theme::AppTheme::Night.palette(),
+                &vault,
+                &snapshot,
+                &[],
+                true,
+            );
+        };
+        let _ = ctx.run(window(760.), &mut draw);
+        let frame = ctx.run(window(760.), &mut draw);
+        assert!(!frame
+            .shapes
+            .iter()
+            .any(|s| matches!(s.shape, Shape::Callback(_))));
+        assert!(frame.shapes.iter().any(|s|matches!(&s.shape,Shape::Rect(r) if r.fill==egui::Color32::BLACK && r.rect.size()==vec2(760.,560.))));
+        for label in [
+            "Settings",
+            "Memories",
+            "Projects & Universes",
+            "Assistants",
+            "Activity",
+            "Graph",
+            "Tools & Data",
+            "Preferences",
+            "‹  Back to home",
         ] {
-            theme::apply_theme(&ctx, t);
-            let mut draw = |ctx: &Context| {
-                modals::show_tools_modal(ctx, &t.palette(), &mut open);
-            };
-            let _ = ctx.run(window(760.), &mut draw);
-            let frame = ctx.run(window(760.), &mut draw);
-            for label in ["Tools", "Memories", "Version history", "Settings", "×"] {
-                assert!(frame.shapes.iter().any(|item| {
-                    matches!(&item.shape, Shape::Text(text) if text.galley.text() == label &&
-                        item.clip_rect.expand(1.).contains_rect(text.galley.rect.translate(text.pos.to_vec2())))
-                }), "missing or clipped {label}");
-            }
+            assert!(frame.shapes.iter().any(|item|matches!(&item.shape,Shape::Text(text) if text.galley.text()==label && item.clip_rect.expand(1.).contains_rect(text.galley.rect.translate(text.pos.to_vec2())))),"missing or clipped {label}");
         }
         let mut input = window(760.);
         input.events.push(egui::Event::Key {
@@ -135,9 +157,7 @@ mod tests {
             repeat: false,
             modifiers: Default::default(),
         });
-        let _ = ctx.run(input, |ctx| {
-            modals::show_tools_modal(ctx, &theme::AppTheme::Night.palette(), &mut open);
-        });
-        assert!(!open);
+        let _ = ctx.run(input, &mut draw);
+        assert!(lens.wants_paste());
     }
 }
