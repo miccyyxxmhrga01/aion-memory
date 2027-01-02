@@ -3,6 +3,8 @@ mod ask;
 mod canvas;
 mod galaxy;
 mod inspector;
+mod settings;
+pub use settings::Preference;
 mod travel;
 mod workspace;
 
@@ -25,7 +27,7 @@ pub enum Action {
     History,
     Changed,
     Copied,
-    Settings,
+    Preference(Preference),
     Reduced(bool),
 }
 
@@ -47,7 +49,7 @@ pub struct Lens {
     anchor: Option<String>,
     ask: ask::Ask,
     focus_ask: bool,
-    hub: canvas::Hub,
+    hub: settings::Hub,
     highlighted: Option<BTreeSet<String>>,
     blocked: bool,
     travel: travel::Travel,

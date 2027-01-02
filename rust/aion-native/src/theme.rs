@@ -186,6 +186,20 @@ pub fn load_fonts(ctx: &egui::Context) {
             .or_default()
             .insert(0, "consolas".to_owned());
     }
+    // Keep Settings typography separate from memory text and the scene labels.
+    for (name, path) in [
+        ("settings_symbols", r"C:\Windows\Fonts\segmdl2.ttf"),
+        ("settings_heading", r"C:\Windows\Fonts\seguisb.ttf"),
+    ] {
+        if let Ok(bytes) = std::fs::read(path) {
+            fonts
+                .font_data
+                .insert(name.into(), FontData::from_owned(bytes).into());
+            let mut family = fonts.families[&FontFamily::Proportional].clone();
+            family.insert(0, name.into());
+            fonts.families.insert(FontFamily::Name(name.into()), family);
+        }
+    }
     ctx.set_fonts(fonts);
 }
 

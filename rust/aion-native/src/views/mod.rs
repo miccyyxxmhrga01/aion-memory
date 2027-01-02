@@ -137,15 +137,16 @@ mod tests {
             .any(|s| matches!(s.shape, Shape::Callback(_))));
         assert!(frame.shapes.iter().any(|s|matches!(&s.shape,Shape::Rect(r) if r.fill==egui::Color32::BLACK && r.rect.size()==vec2(760.,560.))));
         for label in [
-            "Settings",
+            "General",
+            "Appearance",
+            "Graph",
+            "Keyboard shortcuts",
             "Memories",
-            "Projects & Universes",
+            "Projects & universes",
             "Assistants",
             "Activity",
-            "Graph",
-            "Tools & Data",
-            "Preferences",
-            "‹  Back to home",
+            "Tools & data",
+            "Memory vault",
         ] {
             assert!(frame.shapes.iter().any(|item|matches!(&item.shape,Shape::Text(text) if text.galley.text()==label && item.clip_rect.expand(1.).contains_rect(text.galley.rect.translate(text.pos.to_vec2())))),"missing or clipped {label}");
         }

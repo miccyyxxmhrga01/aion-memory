@@ -1,40 +1,8 @@
 //! The home canvas and its temporary controls share the Context Lens selection.
+#[cfg(test)]
+use super::settings::Page;
 use super::{galaxy::Form, workspace::section, *};
-use crate::views::AppView;
 use egui::{pos2, Align2, Color32, FontId, Pos2, Rect, Sense, Stroke, StrokeKind, Ui};
-
-#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
-enum Page {
-    #[default]
-    Index,
-    Memories,
-    Projects,
-    Assistants,
-    Activity,
-    Graph,
-    Tools,
-}
-
-impl Page {
-    fn title(self) -> &'static str {
-        match self {
-            Self::Index => "Settings",
-            Self::Memories => "Memories",
-            Self::Projects => "Projects & Universes",
-            Self::Assistants => "Assistants",
-            Self::Activity => "Activity",
-            Self::Graph => "Graph",
-            Self::Tools => "Tools & Data",
-        }
-    }
-}
-
-#[derive(Default)]
-pub(super) struct Hub {
-    open: bool,
-    page: Page,
-    entered: Option<f64>,
-}
 
 fn glass(ui: &Ui, rect: Rect, radius: u8) {
     ui.painter().rect(
@@ -211,32 +179,16 @@ fn switcher(ui: &mut Ui, rect: Rect, form: Form) -> Option<Form> {
     chosen
 }
 
-fn command(ui: &mut Ui, name: &str) -> bool {
-    let response = ui.add(
-        egui::Button::new(name)
-            .min_size(vec2(ui.available_width(), 39.))
-            .corner_radius(8.),
-    );
-    let a = response.rect.right_center() - vec2(18., 0.);
-    ui.painter().add(egui::Shape::line(
-        vec![a - vec2(2., 4.), a + vec2(2., 0.), a + vec2(-2., 4.)],
-        Stroke::new(1.3_f32, Color32::from_gray(167)),
-    ));
-    response.clicked()
-}
-
 impl Lens {
     pub fn settings(&mut self) {
         self.selected = None;
-        self.hub.open = true;
-        self.hub.page = Page::Index;
-        self.hub.entered = None;
+        self.hub.open();
         self.travel.pause();
     }
 
     pub fn go_home(&mut self) {
         self.preview = None;
-        self.hub = Hub::default();
+        self.hub.close();
         self.selected = None;
         self.cursor = None;
         self.scene.list_hover = None;
@@ -272,166 +224,6 @@ impl Lens {
         }
     }
 
-    fn menu(&mut self, ui: &mut Ui, p: &ThemePalette, action: &mut Option<Action>) {
-        use Page::*;
-        let page = self.hub.page;
-        ui.spacing_mut().button_padding = vec2(14., 8.);
-        if ui
-            .button(if page == Index {
-                "‹  Back to home"
-            } else {
-                "‹  Settings"
-            })
-            .clicked()
-        {
-            if page == Index {
-                self.go_home();
-            } else {
-                self.hub.page = Index;
-                self.hub.entered = None;
-            }
-        }
-        ui.add_space(20.);
-        ui.label(
-            RichText::new(page.title())
-                .size(28.)
-                .strong()
-                .color(Color32::WHITE),
-        );
-        ui.add_space(16.);
-        if page == Graph {
-            self.inspector(ui, p, action);
-            return;
-        }
-        ScrollArea::vertical()
-            .id_salt(("settings-content", page.title()))
-            .show(ui, |ui| {
-                ui.set_min_width(ui.available_width());
-                ui.spacing_mut().item_spacing.y = 7.;
-                match page {
-                    Index => {
-                        for dest in [Memories, Projects, Assistants, Activity, Graph, Tools] {
-                            match dest {
-                                Memories => {
-                                    ui.label(RichText::new("Workspace").strong().size(14.));
-                                }
-                                Graph => {
-                                    ui.add_space(8.);
-                                    ui.label(RichText::new("App & data").strong().size(14.));
-                                }
-                                _ => {}
-                            }
-                            if command(ui, dest.title()) {
-                                self.hub.page = dest;
-                                self.hub.entered = None;
-                            }
-                        }
-                        ui.add_space(7.);
-                        if command(ui, "Preferences") {
-                            *action = Some(Action::Settings);
-                        }
-                    }
-                    Memories => {
-                        if command(ui, "Browse & recent") {
-                            *action = Some(Action::Navigate(AppView::Memories));
-                        }
-                        if command(ui, "Search     Ctrl+K") {
-                            self.focus_search();
-                            *action = Some(Action::Navigate(AppView::Lens));
-                        }
-                        if command(ui, "New memory") {
-                            *action = Some(Action::New);
-                        }
-                    }
-                    Projects => {
-                        self.pick_scope(ui, ui.available_width() - 10.);
-                        if self.filter.domain.is_some() && ui.button("All domains").clicked() {
-                            self.filter.domain = None;
-                        }
-                        ui.add_space(6.);
-                        if command(ui, "Focus mode") {
-                            *action = Some(Action::Navigate(AppView::Lens));
-                        }
-                        if command(ui, "Project notes") {
-                            *action = Some(Action::Navigate(AppView::Projects));
-                        }
-                        if command(ui, "Groups & tag rules") {
-                            *action = Some(Action::Navigate(AppView::Organize));
-                        }
-                        ui.add_space(10.);
-                        for (domain, count) in self.counts.clone() {
-                            ui.horizontal(|ui| {
-                                let (r, _) = ui.allocate_exact_size(vec2(12., 16.), Sense::hover());
-                                ui.painter()
-                                    .circle_filled(r.center(), 4., galaxy::color(&domain));
-                                if ui
-                                    .selectable_label(
-                                        self.filter.domain.as_ref() == Some(&domain),
-                                        format!("{domain}    {count}"),
-                                    )
-                                    .clicked()
-                                {
-                                    self.filter.domain = (self.filter.domain.as_ref()
-                                        != Some(&domain))
-                                    .then_some(domain);
-                                }
-                            });
-                        }
-                    }
-                    Assistants => {
-                        if command(ui, "Profile & identity") {
-                            *action = Some(Action::Navigate(AppView::Profile));
-                        }
-                        if command(ui, "Connections & handoffs") {
-                            *action = Some(Action::Navigate(AppView::Connect));
-                        }
-                    }
-                    Activity => {
-                        if command(ui, "Activity overview") {
-                            *action = Some(Action::Navigate(AppView::Activity));
-                        }
-                        if command(ui, "Version history") {
-                            *action = Some(Action::History);
-                        }
-                        if command(ui, "Decisions") {
-                            self.reset_focus();
-                            self.filter.domain = Some("Decisions".into());
-                            *action = Some(Action::Navigate(AppView::Lens));
-                        }
-                    }
-                    Tools => {
-                        if command(ui, "Visual Ask Aion     Ctrl+J") {
-                            self.focus_ask = true;
-                            *action = Some(Action::Navigate(AppView::Lens));
-                        }
-                        if command(ui, "Topic waves & charts") {
-                            *action = Some(Action::Navigate(AppView::Explore));
-                        }
-                        if command(ui, "Review & export context") {
-                            *action = Some(Action::Navigate(AppView::Lens));
-                        }
-                        if command(ui, "Source archive") {
-                            *action = Some(Action::Navigate(AppView::Sources));
-                        }
-                        if command(ui, "Import") {
-                            *action = Some(Action::Import);
-                        }
-                        ui.add_space(8.);
-                        ui.label(
-                            RichText::new("Vault backup is handled outside the app.")
-                                .color(p.text_secondary),
-                        );
-                        ui.label(format!(
-                            "Native 0.3.0   ·   {:.0} MB RAM",
-                            crate::memory_info::process_ram_mb()
-                        ));
-                    }
-                    Graph => unreachable!(),
-                }
-            });
-    }
-}
-impl Lens {
     fn edge_controls(&mut self, ui: &mut Ui, full: Rect) {
         let gear = Rect::from_min_size(full.right_top() + vec2(-62., 21.), vec2(40., 40.));
         if control(ui, gear, "Settings", None, false)
@@ -445,45 +237,6 @@ impl Lens {
             self.select_form(form);
             ui.ctx().request_repaint();
         }
-    }
-
-    fn settings_page(&mut self, ctx: &Context, p: &ThemePalette, action: &mut Option<Action>) {
-        let now = ctx.input(|i| i.time);
-        let start = *self.hub.entered.get_or_insert(now);
-        let progress = if self.scene.reduced {
-            1.
-        } else {
-            ((now - start) / 0.19).clamp(0., 1.) as f32
-        };
-        let ease = 1. - (1. - progress).powi(3);
-        if progress < 1. {
-            ctx.request_repaint();
-        }
-        egui::CentralPanel::default()
-            .frame(Frame::NONE.fill(Color32::BLACK))
-            .show(ctx, |ui| {
-                let full = ui.available_rect_before_wrap();
-                let width = 680_f32.min(full.width() - 64.);
-                let top = if full.height() < 620. { 16. } else { 36. };
-                let area = Rect::from_min_size(
-                    pos2(
-                        full.center().x - width * 0.5,
-                        full.top() + top + 10. * (1. - ease),
-                    ),
-                    vec2(width, full.height() - top - 14.),
-                );
-                section(ui, area, |ui| {
-                    if self.blocked {
-                        ui.disable();
-                    }
-                    ui.set_opacity(ease);
-                    ui.visuals_mut().widgets.inactive.weak_bg_fill = Color32::from_gray(16);
-                    ui.visuals_mut().widgets.inactive.bg_fill = Color32::from_gray(23);
-                    ui.visuals_mut().widgets.hovered.weak_bg_fill = Color32::from_gray(33);
-                    ui.visuals_mut().override_text_color = Some(Color32::from_gray(238));
-                    self.menu(ui, p, action);
-                });
-            });
     }
 
     pub fn canvas(
@@ -518,9 +271,11 @@ impl Lens {
             overlay = false;
         }
         if self.hub.open {
-            self.settings_page(ctx, p, &mut action);
-            if action.is_some() && !matches!(action, Some(Action::Reduced(_))) {
-                self.hub.open = false;
+            self.settings_page(ctx, vault, snapshot, &mut action);
+            if action.is_some()
+                && !matches!(action, Some(Action::Reduced(_) | Action::Preference(_)))
+            {
+                self.hub.close();
             }
             if !self.hub.open {
                 ctx.request_repaint();
@@ -684,8 +439,8 @@ impl Lens {
             self.view_note(path);
             ctx.request_repaint();
         }
-        if action.is_some() && !matches!(action, Some(Action::Reduced(_))) {
-            self.hub.open = false;
+        if action.is_some() && !matches!(action, Some(Action::Reduced(_) | Action::Preference(_))) {
+            self.hub.close();
         }
         if overlay != (self.hub.open || self.selected.is_some()) {
             ctx.request_repaint();
@@ -933,5 +688,121 @@ mod tests {
             BTreeSet::from(["Memories/One.md".into(), "Memories/Unknown.md".into()])
         );
         assert_eq!(lens.filter.scope, Scope::Project("Atlas".into()));
+    }
+    #[test]
+    fn settings_search_and_controls_share_one_page() {
+        let (_dir, vault) = synthetic();
+        let snap = vault.snapshot();
+        let ctx = Context::default();
+        ctx.enable_accesskit();
+        let mut lens = Lens::default();
+        lens.scene.reduced = true;
+        lens.configure_settings(theme::AppTheme::Night, true, true, 200.);
+        lens.settings();
+        let frame = |lens: &mut Lens, events| {
+            let mut action = None;
+            let input = RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1280., 810.))),
+                focused: true,
+                events,
+                ..Default::default()
+            };
+            let out = ctx.run(input, |ctx| {
+                action = lens.canvas(
+                    ctx,
+                    &theme::AppTheme::Night.palette(),
+                    &vault,
+                    &snap,
+                    &[],
+                    false,
+                );
+            });
+            (out, action)
+        };
+        let click = |lens: &mut Lens, title: &str| {
+            let _ = frame(lens, vec![]);
+            let out = frame(lens, vec![]).0;
+            let tree = out.platform_output.accesskit_update.unwrap();
+            let target = tree
+                .nodes
+                .iter()
+                .filter(|(_, n)| n.label() == Some(title))
+                .filter_map(|(_, n)| n.bounds())
+                .max_by(|a, b| a.x0.total_cmp(&b.x0))
+                .unwrap_or_else(|| panic!("Missing {title}"));
+            let pos = pos2(
+                (target.x0 + target.x1) as f32 / 2.,
+                (target.y0 + target.y1) as f32 / 2.,
+            );
+            let pointer = |pressed| {
+                vec![
+                    Event::PointerMoved(pos),
+                    Event::PointerButton {
+                        pos,
+                        button: egui::PointerButton::Primary,
+                        pressed,
+                        modifiers: Default::default(),
+                    },
+                ]
+            };
+            let _ = frame(lens, pointer(true));
+            frame(lens, pointer(false)).1
+        };
+        assert!(matches!(
+            click(&mut lens, "Starter vault"),
+            Some(Action::Preference(Preference::Switch(
+                aion_core::VaultMode::Starter
+            )))
+        ));
+        assert!(lens.settings_open());
+        assert!(!aion_core::automatic::is_enabled(&vault));
+        assert!(matches!(
+            click(&mut lens, "Smart Auto-Memory"),
+            Some(Action::Preference(Preference::Toast(_, false)))
+        ));
+        assert!(aion_core::automatic::is_enabled(&vault));
+        click(&mut lens, "Smart Auto-Memory");
+        assert!(!aion_core::automatic::is_enabled(&vault));
+        assert!(matches!(
+            click(&mut lens, "Group related notes"),
+            Some(Action::Preference(Preference::Grouped(_)))
+        ));
+        click(&mut lens, "Appearance");
+        assert_eq!(lens.hub.page, Page::Appearance);
+        assert!(matches!(
+            click(&mut lens, "Ocean"),
+            Some(Action::Preference(Preference::Palette(
+                crate::sculpture::BrainPalette::Ocean
+            )))
+        ));
+        assert!(matches!(
+            click(&mut lens, "Plum"),
+            Some(Action::Preference(Preference::Theme(theme::AppTheme::Plum)))
+        ));
+        let _ = frame(
+            &mut lens,
+            vec![Event::Key {
+                key: egui::Key::F,
+                pressed: true,
+                repeat: false,
+                physical_key: None,
+                modifiers: egui::Modifiers::CTRL,
+            }],
+        );
+        let _ = frame(&mut lens, vec![Event::Text("linked paths".into())]);
+        assert_eq!(lens.hub.page, Page::Graph);
+        let before = lens.scene.threads;
+        click(&mut lens, "Linked paths");
+        assert_ne!(lens.scene.threads, before);
+        click(&mut lens, "Clear search");
+        click(&mut lens, "Assistants");
+        assert!(matches!(
+            click(&mut lens, "Connections & handoffs"),
+            Some(Action::Navigate(crate::views::AppView::Connect))
+        ));
+        assert!(!lens.settings_open());
+        lens.settings();
+        click(&mut lens, "Back to home");
+        assert!(lens.wants_paste());
     }
 }
